@@ -1511,7 +1511,7 @@
 
     function buildLabelModelName(modelName) {
       const renamedName = renameModelOption(modelName);
-      const match = renamedName.match(/^MGH\s*-?\s*(\S+)(?:\s+(alt))?/i);
+      const match = renamedName.match(/^MGH\s*[-–—]?\s*(\S+)(?:\s+(alt))?/i);
 
       if (!match) {
         return renamedName;
@@ -1521,11 +1521,11 @@
     }
 
     function normalizeModelName(value) {
-      return value.trim().toLowerCase().replace(/\s*-\s*/g, "-").replace(/\s+/g, " ");
+      return value.trim().toLowerCase().replace(/\s*[-–—]\s*/g, "-").replace(/\s+/g, " ");
     }
 
     function getModelCode(modelName) {
-      const match = modelName.match(/^MGH\s*-?\s*(\S+)/i);
+      const match = modelName.match(/^MGH\s*[-–—]?\s*(\S+)/i);
       return match ? match[1] : "";
     }
 
@@ -1574,6 +1574,7 @@
       const grid = document.createElement("div");
       grid.className = "winding-edit-grid";
       grid.append(
+        createWindingEditInput("Modellname", "name", { name: modelInput.value }),
         createWindingEditInput("Format", "category", data),
         createWindingEditInput("Magnet", "magnet", data),
         createWindingEditInput("Draht", "wire", data),
@@ -1613,10 +1614,35 @@
       windingDataElement.append(formElement);
     }
 
+    function renameModel(oldName, newName) {
+      options.models = options.models.map((item) => item === oldName ? newName : item);
+
+      const isDefault = DEFAULT_OPTIONS.models.some((item) => optionValueKey("models", item) === optionValueKey("models", oldName));
+      if (isDefault && !isOptionRemoved("models", oldName)) {
+        removedOptions.models.push(oldName);
+      }
+
+      removedOptions.models = removedOptions.models.filter(
+        (item) => optionValueKey("models", item) !== optionValueKey("models", newName)
+      );
+    }
+
     function saveWindingForm(formElement, existingData) {
       const formData = new FormData(formElement);
+      const oldName = modelInput.value;
+      const newName = formData.get("name").trim() || oldName;
+
+      if (
+        newName !== oldName &&
+        optionValueKey("models", newName) !== optionValueKey("models", oldName) &&
+        options.models.some((item) => optionValueKey("models", item) === optionValueKey("models", newName))
+      ) {
+        alert(`Ein Modell „${newName}" gibt es schon.`);
+        return;
+      }
+
       const updatedData = {
-        name: modelInput.value,
+        name: newName,
         category: formData.get("category").trim(),
         magnet: formData.get("magnet").trim(),
         wire: formData.get("wire").trim(),
@@ -1626,12 +1652,23 @@
         coil4: formData.get("coil4").trim(),
         note: formData.get("note").trim()
       };
-      const existingIndex = windingData.findIndex((item) => normalizeModelName(item.name) === normalizeModelName(existingData?.name || modelInput.value));
+      const existingIndex = windingData.findIndex((item) => normalizeModelName(item.name) === normalizeModelName(existingData?.name || oldName));
 
       if (existingIndex >= 0) {
         windingData[existingIndex] = updatedData;
       } else {
         windingData.push(updatedData);
+      }
+
+      if (newName !== oldName) {
+        renameModel(oldName, newName);
+        // Suche zuruecksetzen, sonst kann das umbenannte Modell ausgefiltert sein.
+        modelSearchInput.value = "";
+        modelSearchQuery = "";
+        modelSearchHint.textContent = MODEL_SEARCH_DEFAULT_HINT;
+        renderOptionField("models");
+        modelInput.value = newName;
+        syncLabelModelName(true);
       }
 
       scheduleSaveConfig();
