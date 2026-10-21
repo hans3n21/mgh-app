@@ -12,7 +12,7 @@ import { assertLocalModel, localRequest, readModelConfig, withOllamaLock } from 
 import { orderFields, readAnnotations, sourceHash } from '@/lib/mail-training/review';
 import type { Annotation, ReviewEvent } from '@/lib/mail-training/contracts';
 import { loadExamples } from './learning';
-import { localOllamaModel } from './client';
+import { localAiOff, localOllamaModel } from './client';
 
 export const SUGGESTION_PROTOCOL = 'mgh-order-v1';
 const INTENTS = ['confirmed', 'question', 'change', 'rejected', 'unclear'] as const;
@@ -132,6 +132,7 @@ export function alreadyAnalyzed(review: { sourceHash: string; orderId: string | 
  * force: auch wenn schon ausgewertet (Mensch hat es angestossen).
  */
 export async function suggestForMail(mailId: string, options: { force?: boolean } = {}): Promise<{ count: number; durationMs: number } | null> {
+  if (localAiOff()) return null;
   const config = await readModelConfig();
   // Das von update.bat fuer diesen Rechner gewaehlte Modell hat Vorrang (kleinere Variante bei wenig RAM).
   const modelName = localOllamaModel() || config.model;

@@ -8,6 +8,7 @@ import { stripQuotedContent } from '@/lib/mail/stripQuotedContent';
 import { readModelConfig } from '@/lib/ai-training/ollama';
 import { contextHash, loadContext, TrainingError } from '@/lib/ai-training/context';
 import { suggestForMail } from '@/lib/mail-ai/order-suggestions';
+import { localAiOff } from '@/lib/mail-ai/client';
 import { FIELD_LABELS } from '@/lib/order-presets';
 import { notesFieldFor, specValueFor } from '@/lib/spec-options/match';
 
@@ -123,6 +124,7 @@ export async function mutateTraining(id: string, body: z.infer<typeof MutationSc
     if (hash !== body.sourceHash || mail.orderId !== body.orderId || (mail.trainingReview?.revision || 0) !== body.revision)
       throw new ReviewError('Der Stand hat sich geändert. Bitte neu laden.');
     if (!mail.order || mail.order.deletedAt) throw new ReviewError('Bitte einen aktiven Auftrag zuordnen.');
+    if (localAiOff()) throw new ReviewError('Lokale KI ist an diesem Rechner ausgeschaltet (lokale-ki-an.bat schaltet sie ein).', 409);
     if (!(await readModelConfig()).enabled) throw new ReviewError('Lokales Sprachmodell ist nicht aktiviert (KI-Training → Lokale Modelle).', 409);
     // Dieselbe Auswertung wie im Hintergrund; die Vorschlaege werden gespeichert
     // und erscheinen ungeprueft in der Pruefansicht und in der Vorschlagsleiste.

@@ -53,7 +53,20 @@ export function localOllamaModel() {
  */
 export const SUGGESTIONS_OFF_FILE = join(process.cwd(), 'services', 'mail-ai', 'data', 'vorschlaege-aus.txt');
 export function localSuggestionsOff() {
-  return existsSync(SUGGESTIONS_OFF_FILE);
+  return existsSync(SUGGESTIONS_OFF_FILE) || localAiOff();
+}
+
+/**
+ * Lokale KI an diesem Rechner ganz aus: keine Personenerkennung ueber den
+ * Analysedienst, keine Vorschlaege, kein Ollama. Der Dienst startet dann auch
+ * nicht mit der App (Start-MailAi.ps1) und update.bat richtet nichts ein
+ * (Install-LocalAi.ps1). Umschalten mit lokale-ki-aus.bat / lokale-ki-an.bat.
+ * Bewusst nicht in readMailAiConfig: die Einstellungsseite zeigt und speichert
+ * die gemeinsame Einstellung, und die soll fuer die anderen Rechner an bleiben.
+ */
+export const LOCAL_AI_OFF_FILE = join(process.cwd(), 'services', 'mail-ai', 'data', 'lokale-ki-aus.txt');
+export function localAiOff() {
+  return existsSync(LOCAL_AI_OFF_FILE);
 }
 
 /** Nur das, was in der Datenbank steht (ohne Schluessel aus der lokalen Datei). */
@@ -132,6 +145,7 @@ export function toPiiEntities(text: string, raw: unknown): ExtractedEntity[] {
 
 /** Wirft bei Ausfall; fuer die Hintergrundpruefung, die spaeter erneut versuchen soll. */
 export async function detectPiiStrict(text: string, timeoutMs: number): Promise<ExtractedEntity[]> {
+  if (localAiOff()) throw new MailAiError('Lokale KI ist an diesem Rechner ausgeschaltet.');
   const config = await readMailAiConfig();
   if (!config.enabled || !config.apiKey) throw new MailAiError('Analysedienst ist nicht aktiviert.');
   const input = text.slice(0, MAX_TEXT);
@@ -140,7 +154,7 @@ export async function detectPiiStrict(text: string, timeoutMs: number): Promise<
 
 /** Nie werfend: Ohne Dienst bleibt es bei der Regelerkennung. */
 export async function detectPii(text: string, timeoutMs = 20_000): Promise<ExtractedEntity[]> {
-  if (!text.trim()) return [];
+  if (!text.trim() || localAiOff()) return [];
   try {
     const config = await readMailAiConfig();
     if (!config.enabled || !config.apiKey) return [];

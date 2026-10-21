@@ -65,6 +65,17 @@ New-Item services\mail-ai\data\vorschlaege-aus.txt -ItemType File    # aus
 Remove-Item services\mail-ai\data\vorschlaege-aus.txt                # wieder an
 ```
 
+## Lokale KI an einem Rechner ganz ausschalten
+
+Doppelklick auf `lokale-ki-aus.bat` im App-Ordner schaltet an diesem Rechner alles ab:
+Analysedienst (Personenerkennung, ~2 GB Arbeitsspeicher), KI-Vorschläge und Ollama. Laufende
+Prozesse werden sofort beendet, die App muss nicht neu starten und erkennt Namen/Adressen dann
+nur über die Regeln. Der Schalter ist die Datei `services\mail-ai\data\lokale-ki-aus.txt`:
+Er bleibt über Neustarts und Updates erhalten, `start-mgh-app*.bat` startet den Dienst nicht
+und `update.bat` lädt nichts herunter. `lokale-ki-an.bat` löscht die Datei und startet Dienst
+und Ollama wieder (falls noch nie eingerichtet: danach einmal `update.bat`).
+Die Einstellungen in der App bleiben unberührt und gelten weiter für die anderen Rechner.
+
 ## Messen
 
 ```bash

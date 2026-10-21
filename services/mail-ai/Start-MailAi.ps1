@@ -13,6 +13,15 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 
+# Lokale KI an diesem Rechner ausgeschaltet (lokale-ki-aus.bat): nicht starten
+# und ein mit Windows gestartetes Ollama beenden, damit kein Arbeitsspeicher
+# belegt bleibt. Einrichten (-Install) geht trotzdem.
+if (-not $Install -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'data\lokale-ki-aus.txt'))) {
+    Get-Process -Name 'ollama app', 'ollama' -ErrorAction SilentlyContinue | Stop-Process -Force -Confirm:$false
+    Write-Host 'Lokale KI ist an diesem Rechner ausgeschaltet (lokale-ki-an.bat schaltet sie ein).'
+    exit 0
+}
+
 # Windows PowerShell 5.1 wertet jede stderr-Zeile eines Programms (etwa harmlose
 # Warnungen von pip oder Hugging Face) als Fehler und bricht unter 'Stop' ab.
 # Fuer externe Programme deshalb nur den Exit-Code pruefen.

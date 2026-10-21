@@ -10,6 +10,13 @@
 # dann weiter wie bisher (nur Regeln). Exit-Code 1 nur als Hinweis fuer update.bat.
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
+
+# Hier statt in update.bat: update.bat laeuft aus einer Kopie vom Stand vor dem
+# Update, dieses Skript dagegen frisch aus dem gerade geholten Stand.
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'data\lokale-ki-aus.txt')) {
+    Write-Host '   Lokale KI ist an diesem Rechner ausgeschaltet - nichts einzurichten.'
+    exit 0
+}
 $problems = @()
 
 function Say([string]$Text) { Write-Host "   $Text" }
