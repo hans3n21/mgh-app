@@ -374,8 +374,101 @@ export default function OrderDetailTabsNew({
     window.addEventListener('mgh:suggestions-applied', reload);
     return () => window.removeEventListener('mgh:suggestions-applied', reload);
   }, [orderId]);
-  const [saving, setSaving] = useState(false);
+  // Speichern des Datenblatts: Aenderungen werden gesammelt und gebuendelt
+  // geschickt. Vorher brach jede Aenderung die noch nicht gesendete vorige ab
+  // — zwei schnell angeklickte Kaestchen, und nur das zweite kam an. Fehler
+  // landeten nur in der Konsole; Kolleg:innen wuenschten sich deshalb einen
+  // Speichern-Knopf (Feedback 28.09.2026).
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [saveError, setSaveError] = useState('');
   const saveTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const savedHideTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const pendingSpecRef = useRef<Record<string, string>>({});
+  const saveInFlightRef = useRef(false);
+
+  const flushSpecs = async (): Promise<void> => {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (saveInFlightRef.current) return; // laufende Runde holt den Rest nach
+    let batch = pendingSpecRef.current;
+    if (Object.keys(batch).length === 0) return;
+    pendingSpecRef.current = {};
+    saveInFlightRef.current = true;
+    setSaveState('saving');
+    if (savedHideTimerRef.current) clearTimeout(savedHideTimerRef.current);
+
+    const rejected: string[] = [];
+    let failed = false;
+    try {
+      // Lehnt der Server ein einzelnes Feld ab (Pflichtfeld leer, unbekanntes
+      // Feld), geht der Rest ohne dieses Feld nochmal raus, statt mit
+      // unterzugehen.
+      while (Object.keys(batch).length > 0) {
+        const res = await fetch(`/api/orders/${orderId}/spec`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(batch),
+        });
+        if (res.ok) break;
+        const data = await res.json().catch(() => null);
+        const badKey = String(data?.error || '').match(/^(?:Pflichtfeld leer|Ungültiges Feld): (\S+)$/)?.[1];
+        if (res.status === 400 && badKey && badKey in batch) {
+          rejected.push(badKey);
+          batch = Object.fromEntries(Object.entries(batch).filter(([k]) => k !== badKey));
+          continue;
+        }
+        throw new Error(String(data?.error || `Status ${res.status}`));
+      }
+    } catch {
+      failed = true;
+      // Zurueck in die Warteschlange, ausser es gibt inzwischen einen
+      // neueren Wert fuer dasselbe Feld.
+      pendingSpecRef.current = { ...batch, ...pendingSpecRef.current };
+    } finally {
+      saveInFlightRef.current = false;
+    }
+
+    if (failed) {
+      setSaveState('error');
+      setSaveError('Nicht gespeichert — keine Verbindung zum Server.');
+      return;
+    }
+    if (rejected.length > 0) {
+      setSaveState('error');
+      setSaveError(`Nicht gespeichert: ${rejected.map((k) => FIELD_LABELS[k] || k).join(', ')} darf nicht leer sein.`);
+    } else if (Object.keys(pendingSpecRef.current).length === 0) {
+      setSaveState('saved');
+      setSaveError('');
+      savedHideTimerRef.current = setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 2500);
+    }
+    // Waehrend des Sendens kamen neue Aenderungen dazu: gleich hinterher.
+    if (Object.keys(pendingSpecRef.current).length > 0) void flushSpecs();
+  };
+
+  // Wer die Seite verlaesst, bevor die halbe Sekunde um ist, verlor bisher
+  // die letzte Eingabe. keepalive laesst die Anfrage das Entladen ueberleben.
+  useEffect(() => {
+    const flushOnLeave = () => {
+      const batch = pendingSpecRef.current;
+      if (Object.keys(batch).length === 0) return;
+      pendingSpecRef.current = {};
+      void fetch(`/api/orders/${orderId}/spec`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(batch),
+        keepalive: true,
+      }).catch(() => {});
+    };
+    window.addEventListener('pagehide', flushOnLeave);
+    return () => {
+      window.removeEventListener('pagehide', flushOnLeave);
+      flushOnLeave();
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      if (savedHideTimerRef.current) clearTimeout(savedHideTimerRef.current);
+    };
+  }, [orderId]);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
   const [lightbox, setLightbox] = useState<{ open: boolean; index: number }>({ open: false, index: 0 });
   const messageSystemRef = useRef<{ attachPDF: (blob: Blob, filename: string) => void }>(null);
@@ -504,23 +597,11 @@ export default function OrderDetailTabsNew({
       });
     }
 
-    // Debounced save
+    // Gesammelt speichern: neue Werte kommen zu den noch offenen dazu.
+    pendingSpecRef.current = { ...pendingSpecRef.current, ...nextUpdates };
+    setSaveState('saving');
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-
-    setSaving(true);
-    saveTimerRef.current = setTimeout(async () => {
-      try {
-        await fetch(`/api/orders/${orderId}/spec`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(nextUpdates),
-        });
-      } catch (error) {
-        console.error('Fehler beim Speichern:', error);
-      } finally {
-        setSaving(false);
-      }
-    }, 500);
+    saveTimerRef.current = setTimeout(() => void flushSpecs(), 500);
   };
 
   const isTruthySpecValue = (value?: string) => {
@@ -723,13 +804,43 @@ export default function OrderDetailTabsNew({
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      {(saving || Object.keys(validationErrors).length > 0) && (
+      {Object.keys(validationErrors).length > 0 && (
         <div className="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs">
-          {saving && <span className="text-slate-400">Speichert...</span>}
-          {Object.keys(validationErrors).length > 0 && (
-            <span className={saving ? 'ml-3 text-red-400' : 'text-red-400'}>
-              {Object.keys(validationErrors).length} Pflichtfeld(er) fehlen
-            </span>
+          <span className="text-red-400">
+            {Object.keys(validationErrors).length} Pflichtfeld(er) fehlen
+          </span>
+        </div>
+      )}
+
+      {/* Speicherstand schwebend, damit er auch unten in einem langen
+          Datenblatt zu sehen ist. Am Handy oben (unten sitzen die Reiter),
+          am Rechner unten mittig (rechts unten sitzt der Feedback-Knopf). */}
+      {saveState !== 'idle' && (
+        <div
+          role="status"
+          className={`fixed left-1/2 top-2 z-[60] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border px-3 py-1.5 text-xs shadow-lg backdrop-blur md:top-auto md:bottom-4 ${
+            saveState === 'error'
+              ? 'border-red-500/60 bg-red-950/90 text-red-200'
+              : saveState === 'saved'
+                ? 'border-emerald-500/50 bg-emerald-950/90 text-emerald-200'
+                : 'border-slate-700 bg-slate-900/90 text-slate-300'
+          }`}
+        >
+          {saveState === 'saving' && <span>Speichert…</span>}
+          {saveState === 'saved' && <span>✓ Gespeichert</span>}
+          {saveState === 'error' && (
+            <>
+              <span>⚠ {saveError}</span>
+              {Object.keys(pendingSpecRef.current).length > 0 ? (
+                <button type="button" onClick={() => void flushSpecs()} className="rounded-full border border-red-400/50 px-2 py-0.5 font-medium hover:bg-red-500/20">
+                  Erneut versuchen
+                </button>
+              ) : (
+                <button type="button" onClick={() => setSaveState('idle')} className="rounded-full px-1.5 hover:bg-red-500/20" aria-label="Hinweis schließen">
+                  ×
+                </button>
+              )}
+            </>
           )}
         </div>
       )}
