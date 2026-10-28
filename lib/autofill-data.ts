@@ -13,10 +13,10 @@ export const AUTO_FIELDS = new Set<string>([
   'body_surface_treatment','pickguard','battery_compartment','neck_pocket','customer_provides_neck',
   // Neck
   'headstock_type','neck_wood','neck_shape','fretboard_scale','fretboard_radius','fretboard_material',
-  'inlays','frets','nut','side_dots','tuners','neck_binding','spokewheel',
+  'inlays','frets','nut','side_dots','tuners','neck_binding','spokewheel','trussrod',
   'finish_neck','headstock_finish','headstock_logo','neck_foot','customer_provides_body',
   // Finish / Allgemein
-  'finish_body','finish_body_top','finish_body_back','electronics','pickups_style','hardware_color','strap_pins','strings','tuning',
+  'finish_type','finish_body','finish_body_top','finish_body_back','electronics','pickups_style','hardware_color','strap_pins','strings','tuning',
   // Oberflächenbehandlung
   'objekt','oberflaeche_typ','farbe','aged','speziallack',
   // Tonabnehmer
@@ -68,6 +68,8 @@ export const AUTOFILL_OPTIONS: Record<string,string[]> = {
   tuners: ['6R in Line','6L in Line','6R in Line Locking','6L in Line Locking','7R in Line Locking','3L+3R','3L+3R Locking','Gotoh SG381 MG-T Locking','Schaller Locking','Headless (Steinberger-Style)','4L+2R','Kunde liefert'],
   neck_binding: ['Nein','Weiß','Creme','Schwarz','Custom'],
   spokewheel: JA_NEIN,
+  // Neu 10/2026 (Word-Vorlage des Chefs) -- noch keine Praxiswerte, erste Vorschläge
+  trussrod: ['Dual Action','Doppel Dual','Single Action'],
   finish_neck: ['Oil/Wax','Natural Satin','Satin','Gloss','Raw Wood','Vintage Tint Nitro','Lackiert wie Body','Custom'],
   headstock_finish: ['Matching Headstock','Schwarz Matt','Schwarz High Gloss','Natural','Satin','Gloss','Oil/Wax','Custom'],
   // Quelle: lib/headstock-logos.ts (dort haengen auch die Beispielbilder dran)
@@ -76,6 +78,8 @@ export const AUTOFILL_OPTIONS: Record<string,string[]> = {
   customer_provides_body: JA_NEIN,
 
   // Finish fields
+  // Neu 10/2026 (Word-Vorlage des Chefs): Lacksystem + Glanzgrad -- erste Vorschläge
+  finish_type: ['Polyurethan – High Gloss','Polyurethan – Satin','Nitro-Lack – High Gloss','Nitro-Lack – Satin','2K-Lack – High Gloss','Öl/Wachs'],
   finish_body: ['Oil/Wax','High Gloss','Satin','Matt','Burst (Farbe in Notizen)','Deckend lackiert','Beize + Klarlack','Relic/Aged','Grobschliff (Kunde lackiert selbst)','Natural','Custom Graphic'],
   finish_body_top: ['Oil/Wax','High Gloss','Satin','Matt','Burst (Farbe in Notizen)','Deckend lackiert','Beize + Klarlack','Relic/Aged','Grobschliff (Kunde lackiert selbst)','Natural','Custom Graphic'],
   finish_body_back: ['Oil/Wax','High Gloss','Satin','Matt','Burst (Farbe in Notizen)','Deckend lackiert','Beize + Klarlack','Relic/Aged','Grobschliff (Kunde lackiert selbst)','Natural','Custom Graphic'],

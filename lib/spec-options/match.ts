@@ -82,14 +82,20 @@ export function emptyOptionFor(field: string): string | null {
 /** Listenwerte, bei denen die Einzelheit (z. B. die Farbe) in die Notizen gehoert. */
 export const isNoteOption = (option: string) => /Farbe in Notizen|siehe Notizen|^Custom/.test(option);
 
-/** Notizfeld der Kategorie, in der das Feld steht (body_notes, neck_notes, notes …). */
+/**
+ * Notizfeld der Kategorie, in der das Feld steht (body_notes, neck_notes, notes …).
+ * Hat der Block keine eigenen Notizen (Finish), gehen sie in die allgemeinen Notizen.
+ */
 export function notesFieldFor(orderType: string, field: string): string | null {
   const preset = SPEC_PRESETS[orderType as OrderType];
   if (!preset) return null;
+  // Nur die Bereichsnotizen; "headstock_logo_notes" gehoert zum Logo, nicht zur Hardware-Farbe.
+  const isNotes = (f: string) => /^(body_|neck_)?notes$/.test(f);
+  const all = preset.categories.flatMap(cat => preset.fields[cat]);
+  const fallback = all.includes('notes') ? 'notes' : all.filter(isNotes)[0] || null;
   for (const cat of preset.categories) {
     const fields = preset.fields[cat];
-    // Nur die Bereichsnotizen; "headstock_logo_notes" gehoert zum Logo, nicht zur Hardware-Farbe.
-    if (fields.indexOf(field) >= 0) return fields.filter(f => /^(body_|neck_)?notes$/.test(f))[0] || null;
+    if (fields.indexOf(field) >= 0) return fields.filter(isNotes)[0] || fallback;
   }
   return null;
 }

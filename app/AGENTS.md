@@ -202,6 +202,7 @@ app/
 | `realtime.ts` | SSE Pub/Sub für Inbox-Updates |
 | `woocommerce.ts` | WooCommerce REST API Integration |
 | `order-presets.ts` | Auftragstyp-Presets (Felder, Kategorien, Labels) |
+| `datasheet-layout.ts` | Datenblatt-Zeilen je Block (Gitarre/Body/Hals) für PDF und Auftragsansicht |
 | `autofill-data.ts` | Autovervollständigung für Spec-Felder |
 | `backup-auto.ts` | Auto-Backup Logik |
 | `restore-json.ts` | DB-Wiederherstellung aus JSON |

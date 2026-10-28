@@ -23,6 +23,14 @@ import {
   CategoryKey,
   ImageScope
 } from '@/lib/order-presets';
+import {
+  buildDatasheetView,
+  getDatasheetEditRows,
+  getDatasheetFooterEditRows,
+  hasDatasheetLayout,
+  DATASHEET_LEFT,
+  DATASHEET_RIGHT,
+} from '@/lib/datasheet-layout';
 import ImageUploader from './ImageUploader';
 import { TOOLBAR_BUTTON } from '@/lib/ui-classes';
 
@@ -268,7 +276,9 @@ export default function OrderDetailTabsNew({
   // Werkzeuge (Kunden-PDF, Import, PDF, Aktualisieren) am Handy ein-/ausklappen
   const [toolsOpen, setToolsOpen] = useState(false);
   const [activeCategories, setActiveCategories] = useState<Set<CategoryKey>>(() => {
-    // Standardmäßig alle Kategorien anzeigen
+    // Standardmäßig alle Kategorien anzeigen ("Alle") -- das ganze Datenblatt wie
+    // auf dem Papier. Bis 10/2026 hat ein zweiter Initialisierer das auf den
+    // ersten Block (Body) zurückgesetzt.
     const categories = getCategoriesForOrderType(orderType);
     return new Set(categories);
   });
@@ -562,13 +572,6 @@ export default function OrderDetailTabsNew({
   const categories = useMemo(() => getCategoriesForOrderType(orderType), [orderType]);
   const imageScopes = useMemo(() => getImageScopesForOrderType(orderType), [orderType]);
 
-  // Initialize active categories with first category
-  useState(() => {
-    if (categories.length > 0) {
-      setActiveCategories(new Set([categories[0]]));
-    }
-  });
-
   const tabs = [
     { id: 'spec', label: 'Datenblatt' },
     { id: 'images', label: 'Bilder' },
@@ -795,12 +798,234 @@ export default function OrderDetailTabsNew({
     );
   }, [images, activeCategories, activeTab]);
 
-  const visibleSpecCategories = Array.from(activeCategories).filter((category) => {
+  // Gitarre/Body/Hals: feste Blöcke wie in der Word-Vorlage (lib/datasheet-layout.ts)
+  const useBlockLayout = hasDatasheetLayout(orderType);
+  const datasheetView = useMemo(() => buildDatasheetView(orderType, specValues), [orderType, specValues]);
+
+  // In Preset-Reihenfolge, auch wenn die Chips einzeln an- und abgewählt wurden
+  const visibleSpecCategories = categories.filter((category) => {
+    if (!activeCategories.has(category)) return false;
     if (editingDatasheet) return true;
-    const hasEntries = getReadEntriesForCategory(category).length > 0;
+    const hasEntries = useBlockLayout
+      ? datasheetView.blocks.some((block) => block.category === category)
+      : getReadEntriesForCategory(category).length > 0;
     const hasImages = images?.some((img) => img.scope === category) || false;
     return hasEntries || hasImages;
   });
+
+  // Allgemeine Notizen stehen unter allen Blöcken über die volle Breite
+  const visibleFooterRows = useBlockLayout
+    ? datasheetView.footer.filter((row) => activeCategories.has(row.category))
+    : [];
+  const footerEditRows = useBlockLayout
+    ? getDatasheetFooterEditRows(orderType).filter((row) => activeCategories.has(row.category))
+    : [];
+  const showFooter = editingDatasheet ? footerEditRows.length > 0 : visibleFooterRows.length > 0;
+
+  // Am Rechner stehen die Blöcke wie auf dem Papier: links Body und Hals, rechts
+  // Finish und Hardware -- ein leerer Block lässt seinen Platz frei.
+  const blockGrid = useBlockLayout && !editingDatasheet && visibleSpecCategories.length > 1;
+  const blockSlotClass = (category: CategoryKey) => {
+    const slots = ['md:col-start-1 md:row-start-1', 'md:col-start-2 md:row-start-1', 'md:col-start-1 md:row-start-2', 'md:col-start-2 md:row-start-2'];
+    const left = DATASHEET_LEFT.filter((c) => categories.includes(c)).indexOf(category);
+    if (left >= 0) return slots[left * 2] || '';
+    const right = DATASHEET_RIGHT.filter((c) => categories.includes(c)).indexOf(category);
+    return right >= 0 ? slots[right * 2 + 1] || '' : '';
+  };
+
+  // Ein Eingabefeld des Datenblatts: Spezialeingaben für Pickguard, Binding,
+  // Logo usw., sonst Haken, Mehrzeiler, Autofill oder einfaches Textfeld.
+  const renderSpecField = (category: CategoryKey, fieldKey: string, idSuffix: string, showLabel = true) => {
+    if (!shouldShowFieldForCategory(category, fieldKey)) return null;
+    const isRequired = isFieldRequired(orderType, category, fieldKey);
+    const hasError = validationErrors[fieldKey];
+    const label = FIELD_LABELS[fieldKey] || fieldKey;
+
+    return (
+      <label key={fieldKey} className="block">
+        {showLabel && (
+          <div className="text-xs text-slate-400 mb-1 flex items-center gap-1">
+            {label}
+            {isRequired && (
+              <span className="text-red-400">*</span>
+            )}
+          </div>
+        )}
+
+        {fieldKey === 'pickguard' ? (
+          <PickguardInput
+            value={specValues[fieldKey] || ''}
+            onChange={(v) => updateSpec(fieldKey, v)}
+            hasError={!!hasError}
+            disabled={!editingDatasheet}
+          />
+        ) : fieldKey === 'pickup_mount_direct' ? (
+          <PickupMountInput
+            directValue={specValues['pickup_mount_direct'] || ''}
+            frameValue={specValues['pickup_mount_frame'] || ''}
+            onDirectChange={(v) => updateSpec('pickup_mount_direct', v)}
+            onFrameChange={(v) => updateSpec('pickup_mount_frame', v)}
+            disabled={!editingDatasheet}
+          />
+        ) : fieldKey === 'pickup_mount_frame' ? null : fieldKey === 'headstock_logo' ? (
+          <HeadstockLogoInput
+            logoValue={specValues['headstock_logo'] || ''}
+            notesValue={specValues['headstock_logo_notes'] || ''}
+            onLogoChange={(v) => updateSpec('headstock_logo', v)}
+            onNotesChange={(v) => updateSpec('headstock_logo_notes', v)}
+            hasError={!!hasError}
+            disabled={!editingDatasheet}
+          />
+        ) : fieldKey === 'headstock_logo_notes' ? null : CHECKBOX_FIELDS.has(fieldKey) ? (
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id={`${fieldKey}-checkbox-${idSuffix}`}
+              checked={isTruthySpecValue(specValues[fieldKey])}
+              onChange={(e) => updateSpec(fieldKey, e.target.checked ? 'Ja' : 'Nein')}
+              disabled={!editingDatasheet}
+              className="rounded border-slate-600 bg-slate-950 text-sky-600 focus:ring-sky-500 focus:ring-offset-0 disabled:bg-slate-800 disabled:border-slate-500 disabled:cursor-not-allowed"
+            />
+            <label htmlFor={`${fieldKey}-checkbox-${idSuffix}`} className="text-sm cursor-pointer">
+              {label}
+            </label>
+          </div>
+        ) : fieldKey === 'battery_compartment' ? (
+          <BatteryCompartmentInput
+            value={specValues[fieldKey] || ''}
+            onChange={(v) => updateSpec(fieldKey, v)}
+            hasError={!!hasError}
+            disabled={!editingDatasheet}
+          />
+        ) : fieldKey === 'spokewheel' ? (
+          <SpokewheelInput
+            value={specValues[fieldKey] || ''}
+            onChange={(v) => updateSpec(fieldKey, v)}
+            hasError={!!hasError}
+            disabled={!editingDatasheet}
+          />
+        ) : fieldKey === 'neck_binding' ? (
+          <NeckBindingInput
+            value={specValues[fieldKey] || ''}
+            onChange={(v) => updateSpec(fieldKey, v)}
+            hasError={!!hasError}
+            disabled={!editingDatasheet}
+          />
+        ) : fieldKey === 'body_binding' ? (
+          <BindingInput
+            value={specValues[fieldKey] || ''}
+            onChange={(v) => updateSpec(fieldKey, v)}
+            hasError={!!hasError}
+            disabled={!editingDatasheet}
+          />
+        ) : isMultilineField(fieldKey) ? (
+          <textarea
+            value={specValues[fieldKey] || ''}
+            onChange={(e) => updateSpec(fieldKey, e.target.value)}
+            disabled={!editingDatasheet}
+            rows={3}
+            className={`w-full rounded border px-2 py-1.5 transition-colors resize-y min-h-[64px] ${
+              hasError
+                ? 'border-red-500 focus:border-red-400 bg-slate-950 disabled:bg-slate-900/80 disabled:border-slate-700 disabled:text-slate-400'
+                : 'bg-slate-950 border-slate-800 focus:border-slate-600 disabled:bg-slate-900/80 disabled:border-slate-700 disabled:text-slate-400'
+            } disabled:cursor-not-allowed`}
+            placeholder={isRequired ? 'Pflichtfeld...' : 'Mehrzeilig - Enter macht eine neue Zeile'}
+          />
+        ) : AUTO_FIELDS.has(fieldKey) ? (
+          <AutoFillInput
+            fieldKey={fieldKey}
+            value={specValues[fieldKey] || ''}
+            onChange={(v) => updateSpec(fieldKey, v)}
+            placeholder={isRequired ? 'Pflichtfeld...' : 'Wert eingeben...'}
+            hasError={!!hasError}
+            disabled={!editingDatasheet}
+          />
+        ) : (
+          <input
+            value={specValues[fieldKey] || ''}
+            onChange={(e) => updateSpec(fieldKey, e.target.value)}
+            disabled={!editingDatasheet}
+            className={`w-full rounded border px-2 py-1.5 transition-colors ${
+              hasError
+                ? 'border-red-500 focus:border-red-400 bg-slate-950 disabled:bg-slate-900/80 disabled:border-slate-700 disabled:text-slate-400'
+                : 'bg-slate-950 border-slate-800 focus:border-slate-600 disabled:bg-slate-900/80 disabled:border-slate-700 disabled:text-slate-400'
+            } disabled:cursor-not-allowed`}
+            placeholder={isRequired ? 'Pflichtfeld...' : 'Wert eingeben...'}
+          />
+        )}
+
+        {hasError && <div className="text-xs text-red-400 mt-1">{hasError}</div>}
+      </label>
+    );
+  };
+
+  // Eine Zeile im Bearbeiten-Modus: die Felder, die im PDF zu einer Zeile
+  // zusammengefasst werden ("Griffbrett" = Material, Bünde, Mensur, Radius).
+  const renderEditRow = (category: CategoryKey, row: { label: string; head: boolean; keys: string[] }) => {
+    const keys = row.keys.filter((key) => shouldShowFieldForCategory(category, key));
+    if (keys.length === 0) return null;
+    // Mit nur einem Feld trägt die Zeile dessen Namen; die Kopfzeile nennt immer alle Felder
+    const showFieldLabels = row.head || keys.length > 1;
+    const required = !showFieldLabels && isFieldRequired(orderType, category, keys[0]);
+    return (
+      <div
+        key={row.label}
+        className={`space-y-3 rounded-lg border border-slate-800/80 bg-slate-900/30 p-3 ${row.head ? 'sm:col-span-2' : ''}`}
+      >
+        <div className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-slate-500">
+          {row.label}
+          {required && <span className="text-red-400">*</span>}
+        </div>
+        <div className={row.head ? 'grid gap-3 sm:grid-cols-2' : 'space-y-3'}>
+          {keys.map((key) => renderSpecField(category, key, 'row', showFieldLabels))}
+        </div>
+      </div>
+    );
+  };
+
+  // Bilder eines Blocks: nur anzeigen, wenn vorhanden
+  const renderCategoryImages = (category: CategoryKey) => {
+    const categoryImages = images?.filter(img => img.scope === category) || [];
+    if (categoryImages.length === 0) return null;
+    return (
+      <div className="mb-4">
+        <div className="text-xs text-slate-400 mb-2">
+          Bilder für {CATEGORY_LABELS[category]}
+        </div>
+        <div className="flex gap-2 overflow-x-auto pb-2">
+          {categoryImages
+            .slice(0, 4)
+            .map((image, idx) => (
+              <div
+                key={image.id}
+                className="flex-shrink-0 w-16 h-16 rounded-lg bg-slate-800 border border-slate-700 overflow-hidden cursor-pointer hover:border-slate-500 transition-colors"
+                onClick={() => {
+                  // Finde den Index des Bildes in der kompletten Bilderliste
+                  const imageIndex = images?.findIndex(img => img.id === image.id) || 0;
+                  setLightbox({ open: true, index: imageIndex });
+                }}
+                title={image.comment || 'Bild anzeigen'}
+              >
+                <img
+                  src={image.path}
+                  alt={image.comment || 'Bild'}
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    const target = e.target as HTMLImageElement;
+                    target.style.display = 'none';
+                    const parent = target.parentElement;
+                    if (parent) {
+                      parent.innerHTML = '<div class="w-full h-full flex items-center justify-center text-slate-500 text-xs">❌</div>';
+                    }
+                  }}
+                />
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-3 sm:space-y-4">
@@ -931,6 +1156,8 @@ export default function OrderDetailTabsNew({
                   orderTitle={order.title}
                   orderType={orderType}
                   customerName={order.customer?.name || 'Unbekannt'}
+                  customerEmail={order.customer?.email}
+                  customerPhone={order.customer?.phone}
                   orderCreatedAt={order.createdAt}
                   specs={Object.entries(specValues).map(([key, value], index) => ({
                     id: `${key}-${index}`,
@@ -984,10 +1211,53 @@ export default function OrderDetailTabsNew({
 
             {/* Dynamic Form Fields by Category */}
             <div className="space-y-6">
-              {visibleSpecCategories.map((category) => {
+              {useBlockLayout ? (
+                <div className={blockGrid ? 'grid gap-x-5 gap-y-6 md:grid-cols-2' : 'space-y-6'}>
+                  {visibleSpecCategories.map((category) => {
+                    const block = datasheetView.blocks.find((b) => b.category === category);
+                    return (
+                      <div key={category} className={`min-w-0 space-y-3 ${blockGrid ? blockSlotClass(category) : ''}`}>
+                        <h4 className="text-sm font-medium text-slate-300 border-b border-slate-800 pb-2">
+                          {CATEGORY_LABELS[category]}
+                        </h4>
+
+                        {renderCategoryImages(category)}
+
+                        {!editingDatasheet ? (
+                          <div className={`grid gap-2 ${blockGrid ? '' : 'sm:grid-cols-2'}`}>
+                            {(block?.rows || []).filter((row) => row.value).map((row) => (
+                              <div
+                                key={row.label}
+                                className={row.head
+                                  ? `rounded-lg border border-slate-700/80 bg-slate-800/40 px-3 py-2.5 ${blockGrid ? '' : 'sm:col-span-2'}`
+                                  : 'rounded-lg border border-slate-800/80 bg-slate-900/35 px-3 py-2.5'}
+                              >
+                                <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                                  {row.viewLabel}
+                                </div>
+                                {/* Modellname fett und etwas größer, der Rest wie gewohnt */}
+                                <div className="mt-1 whitespace-pre-wrap break-words text-sm font-medium leading-relaxed text-slate-100">
+                                  {row.lines.map((line, i) => (
+                                    <div key={i} className={line.strong ? 'text-[15px] font-semibold' : undefined}>
+                                      {line.text}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="grid items-start gap-3 text-sm sm:grid-cols-2">
+                            {getDatasheetEditRows(orderType, category, specValues).map((row) => renderEditRow(category, row))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : visibleSpecCategories.map((category) => {
                 const categoryFields = getFieldsForCategory(orderType, category);
                 const readEntries = getReadEntriesForCategory(category);
-                const categoryImages = images?.filter(img => img.scope === category) || [];
                 if (categoryFields.length === 0) return null;
 
                 return (
@@ -996,45 +1266,7 @@ export default function OrderDetailTabsNew({
                       {CATEGORY_LABELS[category]}
                     </h4>
 
-                    {/* Category Images: nur anzeigen, wenn vorhanden */}
-                    {categoryImages.length > 0 && (
-                      <div className="mb-4">
-                        <div className="text-xs text-slate-400 mb-2">
-                          Bilder für {CATEGORY_LABELS[category]}
-                        </div>
-                        <div className="flex gap-2 overflow-x-auto pb-2">
-                          {categoryImages
-                            .slice(0, 4)
-                            .map((image, idx) => (
-                              <div
-                                key={image.id}
-                                className="flex-shrink-0 w-16 h-16 rounded-lg bg-slate-800 border border-slate-700 overflow-hidden cursor-pointer hover:border-slate-500 transition-colors"
-                                onClick={() => {
-                                  // Finde den Index des Bildes in der kompletten Bilderliste
-                                  const imageIndex = images?.findIndex(img => img.id === image.id) || 0;
-                                  setLightbox({ open: true, index: imageIndex });
-                                }}
-                                title={image.comment || 'Bild anzeigen'}
-                              >
-                                <img
-                                  src={image.path}
-                                  alt={image.comment || 'Bild'}
-                                  className="w-full h-full object-cover"
-                                  onError={(e) => {
-                                    const target = e.target as HTMLImageElement;
-                                    target.style.display = 'none';
-                                    const parent = target.parentElement;
-                                    if (parent) {
-                                      parent.innerHTML = '<div class="w-full h-full flex items-center justify-center text-slate-500 text-xs">❌</div>';
-                                    }
-                                  }}
-                                />
-                              </div>
-                            ))
-                          }
-                        </div>
-                      </div>
-                    )}
+                    {renderCategoryImages(category)}
 
                     {/* Category Fields - Word-Style Layout: erste Hälfte links, zweite Hälfte rechts */}
                     {!editingDatasheet ? (
@@ -1054,294 +1286,42 @@ export default function OrderDetailTabsNew({
                         ))}
                       </div>
                     ) : (
-                    <div className="grid sm:grid-cols-2 gap-3 text-sm">
-                      {(() => {
-                        const halfLength = Math.ceil(categoryFields.length / 2);
-                        const leftFields = categoryFields.slice(0, halfLength);
-                        const rightFields = categoryFields.slice(halfLength);
-
-                        return (
-                          <>
-                            {/* Linke Spalte */}
-                            <div className="space-y-3">
-                              {leftFields.map((fieldKey) => {
-                                const isRequired = isFieldRequired(orderType, category, fieldKey);
-                                const hasError = validationErrors[fieldKey];
-                                const label = FIELD_LABELS[fieldKey] || fieldKey;
-
-                                // Bedingte Feldanzeige für Oberflächenbehandlung
-                                if (category === 'oberflaeche' && orderType === 'FINISH_ONLY') {
-                                  const oberflaeche_typ = specValues['oberflaeche_typ'] || '';
-                                  if (!shouldShowField(fieldKey, oberflaeche_typ)) {
-                                    return null;
-                                  }
-                                }
-
-                                if (!shouldRenderField(fieldKey)) {
-                                  return null;
-                                }
-
-
-                                return (
-                                  <label key={fieldKey} className="block">
-                                    <div className="text-xs text-slate-400 mb-1 flex items-center gap-1">
-                                      {label}
-                                      {isRequired && (
-                                        <span className="text-red-400">*</span>
-                                      )}
-                                    </div>
-
-                                    {fieldKey === 'pickguard' ? (
-                                      <PickguardInput
-                                        value={specValues[fieldKey] || ''}
-                                        onChange={(v) => updateSpec(fieldKey, v)}
-                                        hasError={!!hasError}
-                                        disabled={!editingDatasheet}
-                                      />
-                                    ) : fieldKey === 'pickup_mount_direct' ? (
-                                      <PickupMountInput
-                                        directValue={specValues['pickup_mount_direct'] || ''}
-                                        frameValue={specValues['pickup_mount_frame'] || ''}
-                                        onDirectChange={(v) => updateSpec('pickup_mount_direct', v)}
-                                        onFrameChange={(v) => updateSpec('pickup_mount_frame', v)}
-                                        disabled={!editingDatasheet}
-                                      />
-                                    ) : fieldKey === 'pickup_mount_frame' ? null : fieldKey === 'headstock_logo' ? (
-                                      <HeadstockLogoInput
-                                        logoValue={specValues['headstock_logo'] || ''}
-                                        notesValue={specValues['headstock_logo_notes'] || ''}
-                                        onLogoChange={(v) => updateSpec('headstock_logo', v)}
-                                        onNotesChange={(v) => updateSpec('headstock_logo_notes', v)}
-                                        hasError={!!hasError}
-                                        disabled={!editingDatasheet}
-                                      />
-                                    ) : fieldKey === 'headstock_logo_notes' ? null : CHECKBOX_FIELDS.has(fieldKey) ? (
-                                      <div className="flex items-center gap-2">
-                                        <input
-                                          type="checkbox"
-                                          id={`${fieldKey}-checkbox-left`}
-                                          checked={isTruthySpecValue(specValues[fieldKey])}
-                                          onChange={(e) => updateSpec(fieldKey, e.target.checked ? 'Ja' : 'Nein')}
-                                          disabled={!editingDatasheet}
-                                          className="rounded border-slate-600 bg-slate-950 text-sky-600 focus:ring-sky-500 focus:ring-offset-0 disabled:bg-slate-800 disabled:border-slate-500 disabled:cursor-not-allowed"
-                                        />
-                                        <label htmlFor={`${fieldKey}-checkbox-left`} className="text-sm cursor-pointer">
-                                          {label}
-                                        </label>
-                                      </div>
-                                    ) : fieldKey === 'battery_compartment' ? (
-                                      <BatteryCompartmentInput
-                                        value={specValues[fieldKey] || ''}
-                                        onChange={(v) => updateSpec(fieldKey, v)}
-                                        hasError={!!hasError}
-                                        disabled={!editingDatasheet}
-                                      />
-                                    ) : fieldKey === 'spokewheel' ? (
-                                      <SpokewheelInput
-                                        value={specValues[fieldKey] || ''}
-                                        onChange={(v) => updateSpec(fieldKey, v)}
-                                        hasError={!!hasError}
-                                        disabled={!editingDatasheet}
-                                      />
-                                    ) : fieldKey === 'neck_binding' ? (
-                                      <NeckBindingInput
-                                        value={specValues[fieldKey] || ''}
-                                        onChange={(v) => updateSpec(fieldKey, v)}
-                                        hasError={!!hasError}
-                                        disabled={!editingDatasheet}
-                                      />
-                                    ) : fieldKey === 'body_binding' ? (
-                                      <BindingInput
-                                        value={specValues[fieldKey] || ''}
-                                        onChange={(v) => updateSpec(fieldKey, v)}
-                                        hasError={!!hasError}
-                                        disabled={!editingDatasheet}
-                                      />
-                                    ) : isMultilineField(fieldKey) ? (
-                                      <textarea
-                                        value={specValues[fieldKey] || ''}
-                                        onChange={(e) => updateSpec(fieldKey, e.target.value)}
-                                        disabled={!editingDatasheet}
-                                        rows={3}
-                                        className={`w-full rounded border px-2 py-1.5 transition-colors resize-y min-h-[64px] ${
-                                          hasError
-                                            ? 'border-red-500 focus:border-red-400 bg-slate-950 disabled:bg-slate-900/80 disabled:border-slate-700 disabled:text-slate-400'
-                                            : 'bg-slate-950 border-slate-800 focus:border-slate-600 disabled:bg-slate-900/80 disabled:border-slate-700 disabled:text-slate-400'
-                                        } disabled:cursor-not-allowed`}
-                                        placeholder={isRequired ? 'Pflichtfeld...' : 'Mehrzeilig - Enter macht eine neue Zeile'}
-                                      />
-                                    ) : AUTO_FIELDS.has(fieldKey) ? (
-                                      <AutoFillInput
-                                        fieldKey={fieldKey}
-                                        value={specValues[fieldKey] || ''}
-                                        onChange={(v) => updateSpec(fieldKey, v)}
-                                        placeholder={isRequired ? 'Pflichtfeld...' : 'Wert eingeben...'}
-                                        hasError={!!hasError}
-                                        disabled={!editingDatasheet}
-                                      />
-                                    ) : (
-                                      <input
-                                        value={specValues[fieldKey] || ''}
-                                        onChange={(e) => updateSpec(fieldKey, e.target.value)}
-                                        disabled={!editingDatasheet}
-                                        className={`w-full rounded border px-2 py-1.5 transition-colors ${
-                                          hasError
-                                            ? 'border-red-500 focus:border-red-400 bg-slate-950 disabled:bg-slate-900/80 disabled:border-slate-700 disabled:text-slate-400'
-                                            : 'bg-slate-950 border-slate-800 focus:border-slate-600 disabled:bg-slate-900/80 disabled:border-slate-700 disabled:text-slate-400'
-                                        } disabled:cursor-not-allowed`}
-                                        placeholder={isRequired ? 'Pflichtfeld...' : 'Wert eingeben...'}
-                                      />
-                                    )}
-
-                                    {hasError && <div className="text-xs text-red-400 mt-1">{hasError}</div>}
-                                  </label>
-                                );
-                              })}
-                            </div>
-
-                            {/* Rechte Spalte */}
-                            <div className="space-y-3">
-                              {rightFields.map((fieldKey) => {
-                                const isRequired = isFieldRequired(orderType, category, fieldKey);
-                                const hasError = validationErrors[fieldKey];
-                                const label = FIELD_LABELS[fieldKey] || fieldKey;
-
-                                // Bedingte Feldanzeige für Oberflächenbehandlung
-                                if (category === 'oberflaeche' && orderType === 'FINISH_ONLY') {
-                                  const oberflaeche_typ = specValues['oberflaeche_typ'] || '';
-                                  if (!shouldShowField(fieldKey, oberflaeche_typ)) {
-                                    return null;
-                                  }
-                                }
-
-                                if (!shouldRenderField(fieldKey)) {
-                                  return null;
-                                }
-
-                                return (
-                                  <label key={fieldKey} className="block">
-                                    <div className="text-xs text-slate-400 mb-1 flex items-center gap-1">
-                                      {label}
-                                      {isRequired && (
-                                        <span className="text-red-400">*</span>
-                                      )}
-                                    </div>
-
-                                    {fieldKey === 'pickguard' ? (
-                                      <PickguardInput
-                                        value={specValues[fieldKey] || ''}
-                                        onChange={(v) => updateSpec(fieldKey, v)}
-                                        hasError={!!hasError}
-                                        disabled={!editingDatasheet}
-                                      />
-                                    ) : fieldKey === 'pickup_mount_direct' ? (
-                                      <PickupMountInput
-                                        directValue={specValues['pickup_mount_direct'] || ''}
-                                        frameValue={specValues['pickup_mount_frame'] || ''}
-                                        onDirectChange={(v) => updateSpec('pickup_mount_direct', v)}
-                                        onFrameChange={(v) => updateSpec('pickup_mount_frame', v)}
-                                        disabled={!editingDatasheet}
-                                      />
-                                    ) : fieldKey === 'pickup_mount_frame' ? null : fieldKey === 'headstock_logo' ? (
-                                      <HeadstockLogoInput
-                                        logoValue={specValues['headstock_logo'] || ''}
-                                        notesValue={specValues['headstock_logo_notes'] || ''}
-                                        onLogoChange={(v) => updateSpec('headstock_logo', v)}
-                                        onNotesChange={(v) => updateSpec('headstock_logo_notes', v)}
-                                        hasError={!!hasError}
-                                        disabled={!editingDatasheet}
-                                      />
-                                    ) : fieldKey === 'headstock_logo_notes' ? null : CHECKBOX_FIELDS.has(fieldKey) ? (
-                                      <div className="flex items-center gap-2">
-                                        <input
-                                          type="checkbox"
-                                          id={`${fieldKey}-checkbox-right`}
-                                          checked={isTruthySpecValue(specValues[fieldKey])}
-                                          onChange={(e) => updateSpec(fieldKey, e.target.checked ? 'Ja' : 'Nein')}
-                                          disabled={!editingDatasheet}
-                                          className="rounded border-slate-600 bg-slate-950 text-sky-600 focus:ring-sky-500 focus:ring-offset-0 disabled:bg-slate-800 disabled:border-slate-500 disabled:cursor-not-allowed"
-                                        />
-                                        <label htmlFor={`${fieldKey}-checkbox-right`} className="text-sm cursor-pointer">
-                                          {label}
-                                        </label>
-                                      </div>
-                                    ) : fieldKey === 'battery_compartment' ? (
-                                      <BatteryCompartmentInput
-                                        value={specValues[fieldKey] || ''}
-                                        onChange={(v) => updateSpec(fieldKey, v)}
-                                        hasError={!!hasError}
-                                        disabled={!editingDatasheet}
-                                      />
-                                    ) : fieldKey === 'spokewheel' ? (
-                                      <SpokewheelInput
-                                        value={specValues[fieldKey] || ''}
-                                        onChange={(v) => updateSpec(fieldKey, v)}
-                                        hasError={!!hasError}
-                                        disabled={!editingDatasheet}
-                                      />
-                                    ) : fieldKey === 'neck_binding' ? (
-                                      <NeckBindingInput
-                                        value={specValues[fieldKey] || ''}
-                                        onChange={(v) => updateSpec(fieldKey, v)}
-                                        hasError={!!hasError}
-                                        disabled={!editingDatasheet}
-                                      />
-                                    ) : fieldKey === 'body_binding' ? (
-                                      <BindingInput
-                                        value={specValues[fieldKey] || ''}
-                                        onChange={(v) => updateSpec(fieldKey, v)}
-                                        hasError={!!hasError}
-                                        disabled={!editingDatasheet}
-                                      />
-                                    ) : isMultilineField(fieldKey) ? (
-                                      <textarea
-                                        value={specValues[fieldKey] || ''}
-                                        onChange={(e) => updateSpec(fieldKey, e.target.value)}
-                                        disabled={!editingDatasheet}
-                                        rows={3}
-                                        className={`w-full rounded border px-2 py-1.5 transition-colors resize-y min-h-[64px] ${
-                                          hasError
-                                            ? 'border-red-500 focus:border-red-400 bg-slate-950 disabled:bg-slate-900/80 disabled:border-slate-700 disabled:text-slate-400'
-                                            : 'bg-slate-950 border-slate-800 focus:border-slate-600 disabled:bg-slate-900/80 disabled:border-slate-700 disabled:text-slate-400'
-                                        } disabled:cursor-not-allowed`}
-                                        placeholder={isRequired ? 'Pflichtfeld...' : 'Mehrzeilig - Enter macht eine neue Zeile'}
-                                      />
-                                    ) : AUTO_FIELDS.has(fieldKey) ? (
-                                      <AutoFillInput
-                                        fieldKey={fieldKey}
-                                        value={specValues[fieldKey] || ''}
-                                        onChange={(v) => updateSpec(fieldKey, v)}
-                                        placeholder={isRequired ? 'Pflichtfeld...' : 'Wert eingeben...'}
-                                        hasError={!!hasError}
-                                        disabled={!editingDatasheet}
-                                      />
-                                    ) : (
-                                      <input
-                                        value={specValues[fieldKey] || ''}
-                                        onChange={(e) => updateSpec(fieldKey, e.target.value)}
-                                        disabled={!editingDatasheet}
-                                        className={`w-full rounded border px-2 py-1.5 transition-colors ${
-                                          hasError
-                                            ? 'border-red-500 focus:border-red-400 bg-slate-950 disabled:bg-slate-900/80 disabled:border-slate-700 disabled:text-slate-400'
-                                            : 'bg-slate-950 border-slate-800 focus:border-slate-600 disabled:bg-slate-900/80 disabled:border-slate-700 disabled:text-slate-400'
-                                        } disabled:cursor-not-allowed`}
-                                        placeholder={isRequired ? 'Pflichtfeld...' : 'Wert eingeben...'}
-                                      />
-                                    )}
-
-                                    {hasError && <div className="text-xs text-red-400 mt-1">{hasError}</div>}
-                                  </label>
-                                );
-                              })}
-                            </div>
-                          </>
-                        );
-                      })()}
-                    </div>
+                      <div className="grid sm:grid-cols-2 gap-3 text-sm">
+                        {/* Linke Spalte */}
+                        <div className="space-y-3">
+                          {categoryFields.slice(0, Math.ceil(categoryFields.length / 2)).map((fieldKey) => renderSpecField(category, fieldKey, 'left'))}
+                        </div>
+                        {/* Rechte Spalte */}
+                        <div className="space-y-3">
+                          {categoryFields.slice(Math.ceil(categoryFields.length / 2)).map((fieldKey) => renderSpecField(category, fieldKey, 'right'))}
+                        </div>
+                      </div>
                     )}
                   </div>
                 );
               })}
+
+              {showFooter && (
+                <div className="space-y-3">
+                  <h4 className="text-sm font-medium text-slate-300 border-b border-slate-800 pb-2">
+                    {(editingDatasheet ? footerEditRows[0] : visibleFooterRows[0])?.label}
+                  </h4>
+                  {editingDatasheet ? (
+                    <div className="space-y-3 text-sm">
+                      {footerEditRows.flatMap((row) => row.keys.map((key) => renderSpecField(row.category, key, 'footer', false)))}
+                    </div>
+                  ) : (
+                    visibleFooterRows.map((row) => (
+                      <div
+                        key={row.label}
+                        className="rounded-lg border border-slate-800/80 bg-slate-900/35 px-3 py-2.5 whitespace-pre-wrap break-words text-sm font-medium leading-relaxed text-slate-100"
+                      >
+                        {row.value}
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
 
               {activeCategories.size === 0 && (
                 <div className="text-center py-8 text-slate-500">
@@ -1351,7 +1331,7 @@ export default function OrderDetailTabsNew({
                 </div>
               )}
 
-              {!editingDatasheet && activeCategories.size > 0 && visibleSpecCategories.length === 0 && (
+              {!editingDatasheet && activeCategories.size > 0 && visibleSpecCategories.length === 0 && !showFooter && (
                 <div className="rounded-lg border border-slate-800 bg-slate-900/30 px-4 py-6 text-center">
                   <div className="text-sm font-medium text-slate-300">Keine sichtbaren Angaben</div>
                   <div className="mt-1 text-xs text-slate-500">
@@ -1770,6 +1750,7 @@ export default function OrderDetailTabsNew({
               orderType={orderType}
               customerName={order.customer?.name || 'Unbekannt'}
               customerEmail={order.customer?.email}
+              customerPhone={order.customer?.phone}
               mails={order.mails}
               specs={specs}
               activeCategories={activeCategories}

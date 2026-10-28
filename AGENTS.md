@@ -47,6 +47,7 @@
 - CRUD mit human-readable IDs (ORD-2026-001)
 - 8 Auftragstypen (GUITAR, BODY, NECK, REPAIR, PICKGUARD, PICKUPS, ENGRAVING, FINISH_ONLY)
 - Spec-Presets pro Auftragstyp (`lib/order-presets.ts`)
+- Datenblatt-Aufbau für Gitarre/Body/Hals nach der Word-Vorlage des Chefs: feste Blöcke (links Body + Hals, rechts Finish + Hardware) mit zusammengefassten Zeilen, gemeinsam für PDF und Auftragsansicht (`lib/datasheet-layout.ts`, PDF-Tabelle `lib/pdf/datasheet-blocks.ts`)
 - Datenblatt-PDF-Generierung mit Versionierung
 - Preis-Kalkulation (OrderItem, OrderExtra)
 - Bild-Verwaltung mit Scopes und Lightbox (inkl. PDF-Vorschau)

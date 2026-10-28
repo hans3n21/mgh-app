@@ -55,6 +55,7 @@ interface MessageSystemProps {
   orderType?: string;
   customerName?: string;
   customerEmail?: string | null;
+  customerPhone?: string | null;
   specs?: { id: string; key: string; value: string }[];
   activeCategories?: Set<string>;
   users?: Array<{ id: string; name: string }>;
@@ -168,6 +169,7 @@ const MessageSystem = forwardRef<
   orderType,
   customerName,
   customerEmail,
+  customerPhone,
   mails,
   specs,
   activeCategories,
@@ -1407,6 +1409,8 @@ const MessageSystem = forwardRef<
                 orderTitle={orderTitle}
                 orderType={orderType}
                 customerName={customerName}
+                customerEmail={customerEmail}
+                customerPhone={customerPhone}
                 specs={specs}
                 activeCategories={activeCategories}
                 assigneeName={undefined}

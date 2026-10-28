@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import { FIELD_LABELS, CATEGORY_LABELS, getCategoriesForOrderType, getFieldsForCategory, CHECKBOX_FIELDS, CHECKBOX_DETAIL_FIELDS, DETAIL_FIELD_BY_CHECKBOX } from '@/lib/order-presets';
+import { buildDatasheetView, hasDatasheetLayout } from '@/lib/datasheet-layout';
+import { drawDatasheetBlocks } from '@/lib/pdf/datasheet-blocks';
 import { TOOLBAR_BUTTON } from '@/lib/ui-classes';
 
 interface OrderSpec {
@@ -24,6 +26,8 @@ interface DatasheetPDFGeneratorProps {
   orderTitle: string;
   orderType: string;
   customerName: string;
+  customerEmail?: string | null;
+  customerPhone?: string | null;
   orderCreatedAt?: string | Date;
   specs: OrderSpec[];
   activeCategories: Set<string>;
@@ -183,6 +187,8 @@ export default function DatasheetPDFGenerator({
   orderTitle,
   orderType,
   customerName,
+  customerEmail,
+  customerPhone,
   orderCreatedAt,
   specs,
   activeCategories,
@@ -296,13 +302,18 @@ export default function DatasheetPDFGenerator({
         ['Auftrag:', orderTitle, 'Auftrag-ID:', orderId],
         ['Typ:', TYPE_LABEL[orderType] || orderType, 'Erstellt:', `${createdAtLabel} / ${updatedAtLabel}`],
         ['Kunde:', customerName, 'Gitarrenbauer:', assigneeName || '–'],
-        ['Saitenzahl:', specs.find(s => s.key === 'string_count')?.value || '–', 'Preis:', finalAmount ? `${finalAmount} €` : '–']
       ];
+      // Kontaktdaten nur, wenn beim Kunden hinterlegt
+      const email = (customerEmail || '').trim();
+      const phone = (customerPhone || '').trim();
+      if (email || phone) {
+        headerData.push(['E-Mail:', email || '–', 'Telefon:', phone || '–']);
+      }
+      headerData.push(['Saitenzahl:', specs.find(s => s.key === 'string_count')?.value || '–', 'Preis:', finalAmount ? `${finalAmount} €` : '–']);
 
       // Zahlungsdaten als eigene Zeile: WANN gezahlt wurde, braucht der Chef
       // für die Abrechnung (Abgleich Banking). Neben den Checkboxen rechts vom
-      // Preis ist dafür kein Platz. Achtung: die Checkbox-Logik unten hängt an
-      // rowIndex === 3 — diese Zeile muss NACH der Preis-Zeile eingefügt werden.
+      // Preis ist dafür kein Platz.
       const toDateLabel = (value?: string | Date | null) => {
         if (!value) return null;
         const d = new Date(value);
@@ -324,7 +335,7 @@ export default function DatasheetPDFGenerator({
       // Spaltenbreiten für Header-Tabelle
       const col1Width = 25;
       const col2Width = usableWidth * 0.35;
-      const col3Width = 25;
+      const col3Width = 28; // "Gitarrenbauer:" braucht in Fett 10 pt gut 26 mm
       const col4Width = usableWidth * 0.35;
       
       headerData.forEach((row, rowIndex) => {
@@ -342,7 +353,7 @@ export default function DatasheetPDFGenerator({
         pdf.text(row[3], priceX, y);
         
         // Zahlungsstatus-Checkboxen rechts neben dem Preis (nur in der Preis-Zeile)
-        if (rowIndex === 3 && finalAmount) {
+        if (row[2] === 'Preis:' && finalAmount) {
           const checkboxSize = 3;
           const checkboxY = y - 2.2; // Angepasst für bessere Ausrichtung mit Text
           const checkboxSpacing = 20;
@@ -417,284 +428,310 @@ export default function DatasheetPDFGenerator({
       pdf.line(margin, currentY, pageWidth - margin, currentY);
       currentY += 8;
 
-      // Spezifikationen nach Kategorien organisieren - verwende order-presets
-      const specsByCategory: Record<string, typeof specs> = {};
-      const isTruthySpecValue = (value?: string) => {
-        const normalized = (value || '').trim().toLowerCase();
-        return normalized === 'ja' || normalized === 'true' || normalized === '1' || normalized === 'yes';
-      };
-      const hasTop =
-        specs.some((spec) => spec.key === 'body_has_top' && isTruthySpecValue(spec.value)) ||
-        specs.some((spec) => spec.key === 'body_top' && Boolean((spec.value || '').trim()));
-      // Checkbox + Detailangabe (Abschirmung, Fraesungen, Custom Finish, Pickguard)
-      // stehen als eine Zeile im Datenblatt: das Detail ersetzt das blosse "Ja",
-      // die separate Detailzeile entfaellt.
-      const specByKey = new Map(specs.map((spec) => [spec.key, spec]));
-      const mergedSpecs = specs
-        .filter((spec) => {
-          const controller = CHECKBOX_DETAIL_FIELDS[spec.key];
-          // Detailzeile nur schlucken, wenn die zugehoerige Checkbox gesetzt ist.
-          return !controller || !isTruthySpecValue(specByKey.get(controller)?.value);
-        })
-        .map((spec) => {
-          if (!CHECKBOX_FIELDS.has(spec.key) || !isTruthySpecValue(spec.value)) return spec;
-          const detail = (specByKey.get(DETAIL_FIELD_BY_CHECKBOX[spec.key] || '')?.value || '').trim();
-          return detail ? { ...spec, value: detail } : spec;
-        });
-
-      const validSpecs = mergedSpecs
-        .filter(spec => spec.value && spec.value.trim())
-        .filter(spec => spec.key !== 'string_count') // Wird bereits im Header angezeigt
-        // Mit Top gilt das aufgeteilte Finish (Top/Korpus), das Gesamt-Finish entfällt.
-        .filter(spec => !(hasTop && (spec.key === 'finish_body' || spec.key === 'body_surface_treatment')))
-        .filter(spec => {
-          // Binding-Felder: Nur anzeigen wenn aktiviert (nicht "Nein")
-          if (spec.key === 'body_binding' || spec.key === 'neck_binding') {
-            return spec.value !== 'Nein' && spec.value !== 'nein' && spec.value !== 'no';
-          }
-          // Checkbox-Felder: Nur anzeigen wenn aktiviert
-          if (
-            spec.key === 'pickguard' ||
-            spec.key === 'battery_compartment' ||
-            spec.key === 'pickup_mount_direct' ||
-            spec.key === 'pickup_mount_frame' ||
-            CHECKBOX_FIELDS.has(spec.key)
-          ) {
-            return spec.value !== 'Nein' && spec.value !== 'nein' && spec.value !== 'no';
-          }
-          if (spec.key === 'spokewheel') {
-            return spec.value === 'Ja' || spec.value === 'ja' || spec.value === 'true';
-          }
-          return true;
-        });
-      
-      const finishKeys = new Set([
-        'finish_body',
-        'finish_body_top',
-        'finish_body_back',
-        'finish_neck',
-        'headstock_finish',
-        'body_surface_treatment',
-        'headstock_logo',
-        'headstock_logo_notes',
-      ]);
-      const finishFieldOrder = [
-        'finish_body',
-        'finish_body_top',
-        'finish_body_back',
-        'finish_neck',
-        'headstock_finish',
-        'headstock_logo',
-        'headstock_logo_notes',
-        'electronics',
-        'pickups',
-        'elektronikparts',
-        'hardware_color',
-        'strap_pins',
-        'strings',
-        'tuning',
-        'notes',
-      ];
-      const hasTopMaterial = validSpecs.some((spec) => spec.key === 'body_top');
-
-      // Verwende die definierten Kategorien aus order-presets
-      const categories = getCategoriesForOrderType(orderType);
-      
-      categories.forEach(category => {
-        const fieldsInCategory = getFieldsForCategory(orderType, category);
-        let categorySpecs = validSpecs.filter(spec => fieldsInCategory.includes(spec.key));
-        if (category === 'body') {
-          const directMountEnabled = isTruthySpecValue(
-            validSpecs.find((spec) => spec.key === 'pickup_mount_direct')?.value,
-          );
-          const frameMountEnabled = isTruthySpecValue(
-            validSpecs.find((spec) => spec.key === 'pickup_mount_frame')?.value,
-          );
-          const mountSuffix = [
-            directMountEnabled ? 'Direct Mount' : null,
-            frameMountEnabled ? 'Frame Mount' : null,
-          ].filter(Boolean) as string[];
-
-          categorySpecs = categorySpecs
-            .filter((spec) => spec.key !== 'pickup_mount_direct' && spec.key !== 'pickup_mount_frame')
-            .map((spec) => {
-              if (spec.key !== 'pickups_routes' || mountSuffix.length === 0) {
-                return spec;
-              }
-              return {
-                ...spec,
-                value: `${spec.value} · ${mountSuffix.join(', ')}`,
-              };
-            });
-
-          if (hasTopMaterial) {
-            categorySpecs = categorySpecs.filter((spec) => spec.key !== 'body_has_top');
-          }
+      if (hasDatasheetLayout(orderType)) {
+        // Gitarre/Body/Hals: feste Blöcke wie in der Word-Vorlage des Chefs
+        // (links Body und Hals, rechts Finish und Hardware), siehe lib/datasheet-layout.ts.
+        const specValues: Record<string, string> = {};
+        for (const spec of specs) {
+          if ((spec.value || '').trim() || !(spec.key in specValues)) specValues[spec.key] = spec.value;
         }
-
-        // Finish-Felder in PDF immer unter "Finish" bündeln.
-        if (category !== 'finish') {
-          categorySpecs = categorySpecs
-            .filter(spec => !finishKeys.has(spec.key))
-            // Reihenfolge aus dem Preset -- sonst landen spaeter gepflegte Felder
-            // (z. B. die Fraesungen beim Pickguard) hinter den Notizen.
-            .sort((a, b) => fieldsInCategory.indexOf(a.key) - fieldsInCategory.indexOf(b.key));
+        // Saitenzahl steht schon im Kopf
+        const view = buildDatasheetView(orderType, specValues, { omitKeys: ['string_count'] });
+        if (view.blocks.length === 0 && view.footer.length === 0) {
+          pdf.setFontSize(10);
+          pdf.text('Keine Spezifikationen vorhanden.', margin, currentY);
         } else {
-          const specMap = new Map(categorySpecs.map((spec) => [spec.key, spec]));
+          currentY = drawDatasheetBlocks(pdf, view, {
+            orderType,
+            x: margin,
+            y: currentY,
+            width: usableWidth,
+            bottomY: pageHeight - 10,
+            topY: 15,
+            onAddPage: () => pdf.addPage(),
+          });
+        }
+      } else {
+        // Reparatur, Pickguard, Tonabnehmer, Gravur, Oberfläche: bisherige Darstellung
+        // Spezifikationen nach Kategorien organisieren - verwende order-presets
+        const specsByCategory: Record<string, typeof specs> = {};
+        const isTruthySpecValue = (value?: string) => {
+          const normalized = (value || '').trim().toLowerCase();
+          return normalized === 'ja' || normalized === 'true' || normalized === '1' || normalized === 'yes';
+        };
+        const hasTop =
+          specs.some((spec) => spec.key === 'body_has_top' && isTruthySpecValue(spec.value)) ||
+          specs.some((spec) => spec.key === 'body_top' && Boolean((spec.value || '').trim()));
+        // Checkbox + Detailangabe (Abschirmung, Fraesungen, Custom Finish, Pickguard)
+        // stehen als eine Zeile im Datenblatt: das Detail ersetzt das blosse "Ja",
+        // die separate Detailzeile entfaellt.
+        const specByKey = new Map(specs.map((spec) => [spec.key, spec]));
+        const mergedSpecs = specs
+          .filter((spec) => {
+            const controller = CHECKBOX_DETAIL_FIELDS[spec.key];
+            // Detailzeile nur schlucken, wenn die zugehoerige Checkbox gesetzt ist.
+            return !controller || !isTruthySpecValue(specByKey.get(controller)?.value);
+          })
+          .map((spec) => {
+            if (!CHECKBOX_FIELDS.has(spec.key) || !isTruthySpecValue(spec.value)) return spec;
+            const detail = (specByKey.get(DETAIL_FIELD_BY_CHECKBOX[spec.key] || '')?.value || '').trim();
+            return detail ? { ...spec, value: detail } : spec;
+          });
+
+        const validSpecs = mergedSpecs
+          .filter(spec => spec.value && spec.value.trim())
+          .filter(spec => spec.key !== 'string_count') // Wird bereits im Header angezeigt
+          // Mit Top gilt das aufgeteilte Finish (Top/Korpus), das Gesamt-Finish entfällt.
+          .filter(spec => !(hasTop && (spec.key === 'finish_body' || spec.key === 'body_surface_treatment')))
+          .filter(spec => {
+            // Binding-Felder: Nur anzeigen wenn aktiviert (nicht "Nein")
+            if (spec.key === 'body_binding' || spec.key === 'neck_binding') {
+              return spec.value !== 'Nein' && spec.value !== 'nein' && spec.value !== 'no';
+            }
+            // Checkbox-Felder: Nur anzeigen wenn aktiviert
+            if (
+              spec.key === 'pickguard' ||
+              spec.key === 'battery_compartment' ||
+              spec.key === 'pickup_mount_direct' ||
+              spec.key === 'pickup_mount_frame' ||
+              CHECKBOX_FIELDS.has(spec.key)
+            ) {
+              return spec.value !== 'Nein' && spec.value !== 'nein' && spec.value !== 'no';
+            }
+            if (spec.key === 'spokewheel') {
+              return spec.value === 'Ja' || spec.value === 'ja' || spec.value === 'true';
+            }
+            return true;
+          });
+      
+        const finishKeys = new Set([
+          'finish_body',
+          'finish_body_top',
+          'finish_body_back',
+          'finish_neck',
+          'headstock_finish',
+          'body_surface_treatment',
+          'headstock_logo',
+          'headstock_logo_notes',
+        ]);
+        const finishFieldOrder = [
+          'finish_body',
+          'finish_body_top',
+          'finish_body_back',
+          'finish_neck',
+          'headstock_finish',
+          'headstock_logo',
+          'headstock_logo_notes',
+          'electronics',
+          'pickups',
+          'elektronikparts',
+          'hardware_color',
+          'strap_pins',
+          'strings',
+          'tuning',
+          'notes',
+        ];
+        const hasTopMaterial = validSpecs.some((spec) => spec.key === 'body_top');
+
+        // Verwende die definierten Kategorien aus order-presets
+        const categories = getCategoriesForOrderType(orderType);
+      
+        categories.forEach(category => {
+          const fieldsInCategory = getFieldsForCategory(orderType, category);
+          let categorySpecs = validSpecs.filter(spec => fieldsInCategory.includes(spec.key));
+          if (category === 'body') {
+            const directMountEnabled = isTruthySpecValue(
+              validSpecs.find((spec) => spec.key === 'pickup_mount_direct')?.value,
+            );
+            const frameMountEnabled = isTruthySpecValue(
+              validSpecs.find((spec) => spec.key === 'pickup_mount_frame')?.value,
+            );
+            const mountSuffix = [
+              directMountEnabled ? 'Direct Mount' : null,
+              frameMountEnabled ? 'Frame Mount' : null,
+            ].filter(Boolean) as string[];
+
+            categorySpecs = categorySpecs
+              .filter((spec) => spec.key !== 'pickup_mount_direct' && spec.key !== 'pickup_mount_frame')
+              .map((spec) => {
+                if (spec.key !== 'pickups_routes' || mountSuffix.length === 0) {
+                  return spec;
+                }
+                return {
+                  ...spec,
+                  value: `${spec.value} · ${mountSuffix.join(', ')}`,
+                };
+              });
+
+            if (hasTopMaterial) {
+              categorySpecs = categorySpecs.filter((spec) => spec.key !== 'body_has_top');
+            }
+          }
+
+          // Finish-Felder in PDF immer unter "Finish" bündeln.
+          if (category !== 'finish') {
+            categorySpecs = categorySpecs
+              .filter(spec => !finishKeys.has(spec.key))
+              // Reihenfolge aus dem Preset -- sonst landen spaeter gepflegte Felder
+              // (z. B. die Fraesungen beim Pickguard) hinter den Notizen.
+              .sort((a, b) => fieldsInCategory.indexOf(a.key) - fieldsInCategory.indexOf(b.key));
+          } else {
+            const specMap = new Map(categorySpecs.map((spec) => [spec.key, spec]));
+            const bodyFinishFromBody = validSpecs.find((spec) => spec.key === 'body_surface_treatment');
+            if (!specMap.has('finish_body') && bodyFinishFromBody) {
+              specMap.set('finish_body', {
+                ...bodyFinishFromBody,
+                key: 'finish_body',
+              });
+            }
+            const headstockLogo = validSpecs.find((spec) => spec.key === 'headstock_logo');
+            const headstockLogoNotes = validSpecs.find((spec) => spec.key === 'headstock_logo_notes');
+            if (!specMap.has('headstock_logo') && headstockLogo) {
+              specMap.set('headstock_logo', headstockLogo);
+            }
+            if (!specMap.has('headstock_logo_notes') && headstockLogoNotes) {
+              specMap.set('headstock_logo_notes', headstockLogoNotes);
+            }
+            const orderedFinishSpecs = fieldsInCategory
+              .map((fieldKey) => specMap.get(fieldKey))
+              .filter((spec): spec is typeof categorySpecs[number] => Boolean(spec));
+            categorySpecs = orderedFinishSpecs;
+          }
+
+          if (categorySpecs.length > 0) {
+            specsByCategory[CATEGORY_LABELS[category]] = categorySpecs;
+          }
+        });
+
+        // Für Einzelaufträge (BODY/NECK) trotzdem einen Finish-Block erzeugen,
+        // wenn Finish-relevante Felder vorhanden sind.
+        if (!categories.includes('finish')) {
+          const finishSpecMap = new Map(
+            validSpecs
+              .filter((spec) => finishKeys.has(spec.key))
+              .map((spec) => [spec.key, spec]),
+          );
           const bodyFinishFromBody = validSpecs.find((spec) => spec.key === 'body_surface_treatment');
-          if (!specMap.has('finish_body') && bodyFinishFromBody) {
-            specMap.set('finish_body', {
+          if (!finishSpecMap.has('finish_body') && bodyFinishFromBody) {
+            finishSpecMap.set('finish_body', {
               ...bodyFinishFromBody,
               key: 'finish_body',
             });
           }
-          const headstockLogo = validSpecs.find((spec) => spec.key === 'headstock_logo');
-          const headstockLogoNotes = validSpecs.find((spec) => spec.key === 'headstock_logo_notes');
-          if (!specMap.has('headstock_logo') && headstockLogo) {
-            specMap.set('headstock_logo', headstockLogo);
+          const fallbackFinishSpecs = finishFieldOrder
+            .map((fieldKey) => finishSpecMap.get(fieldKey))
+            .filter((spec): spec is typeof specs[number] => Boolean(spec));
+          if (fallbackFinishSpecs.length > 0) {
+            specsByCategory[CATEGORY_LABELS.finish] = fallbackFinishSpecs;
           }
-          if (!specMap.has('headstock_logo_notes') && headstockLogoNotes) {
-            specMap.set('headstock_logo_notes', headstockLogoNotes);
-          }
-          const orderedFinishSpecs = fieldsInCategory
-            .map((fieldKey) => specMap.get(fieldKey))
-            .filter((spec): spec is typeof categorySpecs[number] => Boolean(spec));
-          categorySpecs = orderedFinishSpecs;
         }
 
-        if (categorySpecs.length > 0) {
-          specsByCategory[CATEGORY_LABELS[category]] = categorySpecs;
-        }
-      });
-
-      // Für Einzelaufträge (BODY/NECK) trotzdem einen Finish-Block erzeugen,
-      // wenn Finish-relevante Felder vorhanden sind.
-      if (!categories.includes('finish')) {
-        const finishSpecMap = new Map(
-          validSpecs
-            .filter((spec) => finishKeys.has(spec.key))
-            .map((spec) => [spec.key, spec]),
-        );
-        const bodyFinishFromBody = validSpecs.find((spec) => spec.key === 'body_surface_treatment');
-        if (!finishSpecMap.has('finish_body') && bodyFinishFromBody) {
-          finishSpecMap.set('finish_body', {
-            ...bodyFinishFromBody,
-            key: 'finish_body',
-          });
-        }
-        const fallbackFinishSpecs = finishFieldOrder
-          .map((fieldKey) => finishSpecMap.get(fieldKey))
-          .filter((spec): spec is typeof specs[number] => Boolean(spec));
-        if (fallbackFinishSpecs.length > 0) {
-          specsByCategory[CATEGORY_LABELS.finish] = fallbackFinishSpecs;
-        }
-      }
-
-      if (Object.keys(specsByCategory).length === 0) {
-        pdf.setFontSize(10);
-        pdf.text('Keine Spezifikationen vorhanden.', margin, currentY);
-      } else {
-        // Tabellarische Darstellung der Spezifikationen in zwei Spalten
-        // Verwende die tatsächlichen Kategorien aus specsByCategory
-        const availableCategories = Object.keys(specsByCategory);
+        if (Object.keys(specsByCategory).length === 0) {
+          pdf.setFontSize(10);
+          pdf.text('Keine Spezifikationen vorhanden.', margin, currentY);
+        } else {
+          // Tabellarische Darstellung der Spezifikationen in zwei Spalten
+          // Verwende die tatsächlichen Kategorien aus specsByCategory
+          const availableCategories = Object.keys(specsByCategory);
         
-        // Optimiertes Zwei-Spalten-Layout
-        const labelWidth = 75;
-        const valueWidth = 60;
-        const tableWidth = labelWidth + valueWidth;
-        const leftColumnX = margin;
-        const rightColumnX = middleX + 5;
+          // Optimiertes Zwei-Spalten-Layout
+          const labelWidth = 75;
+          const valueWidth = 60;
+          const tableWidth = labelWidth + valueWidth;
+          const leftColumnX = margin;
+          const rightColumnX = middleX + 5;
         
         
-        // Dynamische Spaltenverteilung: Maximale Raumnutzung
-        let currentColumnX = leftColumnX;
-        let currentColumnY = currentY;
-        let useLeftColumn = true;
+          // Dynamische Spaltenverteilung: Maximale Raumnutzung
+          let currentColumnX = leftColumnX;
+          let currentColumnY = currentY;
+          let useLeftColumn = true;
 
-        availableCategories.forEach((categoryName) => {
-          const categorySpecs = specsByCategory[categoryName];
+          availableCategories.forEach((categoryName) => {
+            const categorySpecs = specsByCategory[categoryName];
           
-          // Prüfe ob Kategorie-Header noch Platz hat
-          if (currentColumnY + 8 > pageHeight - 10) {
-            // Wechsle zur rechten Spalte wenn noch nicht verwendet
-            if (useLeftColumn) {
-              useLeftColumn = false;
-              currentColumnX = rightColumnX;
-              currentColumnY = currentY; // Zurück zum Start der Seite
-            } else {
-              // Beide Spalten voll → neue Seite
-              pdf.addPage();
-              useLeftColumn = true;
-              currentColumnX = leftColumnX;
-              currentColumnY = currentY;
-            }
-          }
-
-          // Kategorie-Header
-          pdf.setFillColor(240, 240, 240);
-          pdf.setDrawColor(0, 0, 0);
-          pdf.setLineWidth(0.3);
-          pdf.rect(currentColumnX, currentColumnY, tableWidth, 8, 'FD');
-          
-          pdf.setFontSize(11);
-          pdf.setFont('helvetica', 'bold');
-          pdf.text(categoryName, currentColumnX + 3, currentColumnY + 5);
-          currentColumnY += 8;
-
-          // Spezifikationen
-          pdf.setFontSize(9);
-          
-          categorySpecs.forEach(spec => {
-            const label = FIELD_LABELS[spec.key] || spec.key;
-            
-            // Berechne Zeilenhöhe für mehrzeilige Werte
-            const lines = pdf.splitTextToSize(spec.value, valueWidth - 6);
-            const rowHeight = Math.max(lines.length * 3.5 + 2, 6); // Mehr Platz unten bei mehrzeiligen Texten
-            
-            // Prüfe vor jeder Zeile ob noch Platz ist
-            if (currentColumnY + rowHeight > pageHeight - 10) {
+            // Prüfe ob Kategorie-Header noch Platz hat
+            if (currentColumnY + 8 > pageHeight - 10) {
+              // Wechsle zur rechten Spalte wenn noch nicht verwendet
               if (useLeftColumn) {
                 useLeftColumn = false;
                 currentColumnX = rightColumnX;
-                currentColumnY = currentY;
+                currentColumnY = currentY; // Zurück zum Start der Seite
               } else {
+                // Beide Spalten voll → neue Seite
                 pdf.addPage();
                 useLeftColumn = true;
                 currentColumnX = leftColumnX;
                 currentColumnY = currentY;
               }
             }
-            
-            // Tabellenzeile mit Umrandung
-            pdf.setDrawColor(200, 200, 200);
-            pdf.setLineWidth(0.2);
-            
-            // Label-Zelle
-            pdf.rect(currentColumnX, currentColumnY, labelWidth, rowHeight, 'D');
-            pdf.setFont('helvetica', 'bold');
-            pdf.text(`${label}:`, currentColumnX + 3, currentColumnY + 4);
-            
-            // Wert-Zelle
-            pdf.rect(currentColumnX + labelWidth, currentColumnY, valueWidth, rowHeight, 'D');
-            pdf.setFont('helvetica', 'normal');
-            // Für spezielle Felder die Anzeige anpassen
-            let displayValue = lines;
-            if (spec.key === 'spokewheel' && (spec.value === 'Ja' || spec.value === 'true')) {
-              displayValue = 'Ja';
-            } else if ((spec.key === 'pickguard' || spec.key === 'battery_compartment' || spec.key === 'neck_binding') && (spec.value === 'Ja' || spec.value === 'true')) {
-              displayValue = 'Ja';
-            }
-            pdf.text(displayValue, currentColumnX + labelWidth + 3, currentColumnY + 4);
-            
-            currentColumnY += rowHeight;
-          });
+
+            // Kategorie-Header
+            pdf.setFillColor(240, 240, 240);
+            pdf.setDrawColor(0, 0, 0);
+            pdf.setLineWidth(0.3);
+            pdf.rect(currentColumnX, currentColumnY, tableWidth, 8, 'FD');
           
-          // Minimaler Abstand zwischen Kategorien
-          currentColumnY += 4;
-        });
+            pdf.setFontSize(11);
+            pdf.setFont('helvetica', 'bold');
+            pdf.text(categoryName, currentColumnX + 3, currentColumnY + 5);
+            currentColumnY += 8;
+
+            // Spezifikationen
+            pdf.setFontSize(9);
+          
+            categorySpecs.forEach(spec => {
+              const label = FIELD_LABELS[spec.key] || spec.key;
+            
+              // Berechne Zeilenhöhe für mehrzeilige Werte
+              const lines = pdf.splitTextToSize(spec.value, valueWidth - 6);
+              const rowHeight = Math.max(lines.length * 3.5 + 2, 6); // Mehr Platz unten bei mehrzeiligen Texten
+            
+              // Prüfe vor jeder Zeile ob noch Platz ist
+              if (currentColumnY + rowHeight > pageHeight - 10) {
+                if (useLeftColumn) {
+                  useLeftColumn = false;
+                  currentColumnX = rightColumnX;
+                  currentColumnY = currentY;
+                } else {
+                  pdf.addPage();
+                  useLeftColumn = true;
+                  currentColumnX = leftColumnX;
+                  currentColumnY = currentY;
+                }
+              }
+            
+              // Tabellenzeile mit Umrandung
+              pdf.setDrawColor(200, 200, 200);
+              pdf.setLineWidth(0.2);
+            
+              // Label-Zelle
+              pdf.rect(currentColumnX, currentColumnY, labelWidth, rowHeight, 'D');
+              pdf.setFont('helvetica', 'bold');
+              pdf.text(`${label}:`, currentColumnX + 3, currentColumnY + 4);
+            
+              // Wert-Zelle
+              pdf.rect(currentColumnX + labelWidth, currentColumnY, valueWidth, rowHeight, 'D');
+              pdf.setFont('helvetica', 'normal');
+              // Für spezielle Felder die Anzeige anpassen
+              let displayValue = lines;
+              if (spec.key === 'spokewheel' && (spec.value === 'Ja' || spec.value === 'true')) {
+                displayValue = 'Ja';
+              } else if ((spec.key === 'pickguard' || spec.key === 'battery_compartment' || spec.key === 'neck_binding') && (spec.value === 'Ja' || spec.value === 'true')) {
+                displayValue = 'Ja';
+              }
+              pdf.text(displayValue, currentColumnX + labelWidth + 3, currentColumnY + 4);
+            
+              currentColumnY += rowHeight;
+            });
+          
+            // Minimaler Abstand zwischen Kategorien
+            currentColumnY += 4;
+          });
         
-        // Finale Y-Position setzen
-        currentY = currentColumnY;
+          // Finale Y-Position setzen
+          currentY = currentColumnY;
+        }
       }
 
       // Seite 2: Als Anhang markierte Bilder (wenn vorhanden) – ohne Wasserzeichen für klare Darstellung

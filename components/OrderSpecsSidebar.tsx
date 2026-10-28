@@ -218,6 +218,8 @@ export default function OrderSpecsSidebar({
               orderTitle={order.title}
               orderType={orderType}
               customerName={order.customer?.name || 'Unbekannt'}
+              customerEmail={order.customer?.email}
+              customerPhone={order.customer?.phone}
               orderCreatedAt={order.createdAt}
               specs={Object.entries(specValues).map(([key, value], index) => ({
                 id: `${key}-${index}`,

@@ -10,7 +10,7 @@ export enum OrderType {
 }
 
 export type CategoryKey =
-  | "body" | "neck" | "finish" | "oberflaeche"
+  | "body" | "neck" | "finish" | "hardware" | "oberflaeche"
   | "repair" | "pickguard" | "pickups" | "engraving";
 
 export type ImageScope =
@@ -24,13 +24,17 @@ type Preset = {
   imageScopes: ImageScope[];
 };
 
+// Gitarre, Body und Hals folgen seit 10/2026 der alten Word-Vorlage des Chefs:
+// links Body, darunter Hals; rechts Finish, darunter Hardware. Die Reihenfolge
+// der Felder entspricht den Zeilen in lib/datasheet-layout.ts.
 export const SPEC_PRESETS: Record<OrderType, Preset> = {
   GUITAR: {
-    categories: ["body","neck","finish"],
+    categories: ["body","finish","neck","hardware"],
     fields: {
-      body: ["body_shape","string_count","body_material","body_thickness","body_has_top","body_top","body_top_thickness","body_binding","body_shaping","neck_construction","bridge_type","pickups_routes","pickup_mount_direct","pickup_mount_frame","body_electronics_layout","pickguard","battery_compartment","body_extras","body_surface_treatment","finish_body_top","finish_body_back","body_notes"],
-      neck: ["headstock_type","neck_wood","neck_shape","fretboard_scale","fretboard_radius","fretboard_material","inlays","frets","nut","side_dots","tuners","neck_binding","spokewheel","neck_carbon_rods","neck_extras","finish_neck","headstock_finish","neck_notes"],
-      finish: ["finish_body","finish_body_top","finish_body_back","finish_neck","headstock_finish","headstock_logo","headstock_logo_notes","electronics","pickups","pickups_style","elektronikparts","hardware_color","locking_tuners","strap_pins","strings","tuning","notes"],
+      body: ["body_shape","string_count","body_material","body_thickness","body_has_top","body_top","body_top_thickness","neck_construction","pickups_routes","pickup_mount_direct","pickup_mount_frame","body_electronics_layout","electronics","elektronikparts","bridge_type","body_shaping","body_extras","body_binding","pickguard","battery_compartment","body_notes"],
+      finish: ["finish_type","finish_body","body_surface_treatment","finish_body_top","finish_body_back","finish_neck","headstock_finish","headstock_logo","headstock_logo_notes"],
+      neck: ["neck_wood","headstock_type","fretboard_material","frets","fretboard_scale","fretboard_radius","nut","side_dots","inlays","trussrod","neck_carbon_rods","spokewheel","neck_shape","neck_extras","neck_binding","neck_notes"],
+      hardware: ["hardware_color","pickups","pickups_style","tuners","locking_tuners","strap_pins","hardware_extras","strings","tuning","notes"],
       oberflaeche: [],
       repair: [],
       pickguard: [],
@@ -45,11 +49,12 @@ export const SPEC_PRESETS: Record<OrderType, Preset> = {
     imageScopes: ["body","neck","finish"],
   },
   BODY: {
-    categories: ["body"],
+    categories: ["body","finish"],
     fields: {
-      body: ["body_shape","string_count","body_material","body_thickness","body_has_top","body_top","body_top_thickness","body_binding","body_shaping","neck_construction","bridge_type","pickups_routes","pickup_mount_direct","pickup_mount_frame","body_electronics_layout","pickguard_checkbox","pickguard_material","battery_compartment_checkbox","battery_compartment_details","body_extras","body_surface_treatment","finish_body_top","finish_body_back","neck_pocket","customer_provides_neck","finish_body","body_notes"],
+      body: ["body_shape","string_count","body_material","body_thickness","body_has_top","body_top","body_top_thickness","neck_construction","neck_pocket","customer_provides_neck","pickups_routes","pickup_mount_direct","pickup_mount_frame","body_electronics_layout","bridge_type","body_shaping","body_extras","body_binding","pickguard_checkbox","pickguard_material","battery_compartment_checkbox","battery_compartment_details","body_notes","notes"],
+      finish: ["finish_type","finish_body","body_surface_treatment","finish_body_top","finish_body_back"],
       neck: [],
-      finish: [],
+      hardware: [],
       oberflaeche: [],
       repair: [],
       pickguard: [],
@@ -60,11 +65,15 @@ export const SPEC_PRESETS: Record<OrderType, Preset> = {
     imageScopes: ["body","finish"],
   },
   NECK: {
-    categories: ["neck"],
+    categories: ["neck","finish"],
     fields: {
       body: [],
-      neck: ["string_count","headstock_type","neck_wood","neck_shape","fretboard_scale","fretboard_radius","fretboard_material","inlays","frets","nut","side_dots","tuners","neck_binding","spokewheel","neck_carbon_rods","neck_extras","neck_foot","customer_provides_body","finish_neck","headstock_finish","headstock_logo","headstock_logo_notes","neck_notes"],
-      finish: [],
+      // Mechaniken bleiben beim Hals-Auftrag im Hals-Block (kein eigener Hardware-Block).
+      // "notes" = allgemeine Notizen wie bei der Gitarre; drei Hals-Auftraege hatten dort
+      // schon Text, der bis 10/2026 nirgends angezeigt wurde.
+      neck: ["neck_wood","headstock_type","string_count","fretboard_material","frets","fretboard_scale","fretboard_radius","nut","side_dots","inlays","trussrod","neck_carbon_rods","spokewheel","neck_shape","tuners","neck_extras","neck_binding","neck_foot","customer_provides_body","neck_notes","notes"],
+      finish: ["finish_type","finish_neck","headstock_finish","headstock_logo","headstock_logo_notes"],
+      hardware: [],
       oberflaeche: [],
       repair: [],
       pickguard: [],
@@ -78,9 +87,10 @@ export const SPEC_PRESETS: Record<OrderType, Preset> = {
     categories: ["repair"],
     fields: {
       repair: ["repair_type","repair_area","repair_description","repair_materials_needed","repair_priority","repair_extras","repair_notes"],
-      body: [], 
-      neck: [], 
+      body: [],
+      neck: [],
       finish: [],
+      hardware: [],
       oberflaeche: [],
       pickguard: [],
       pickups: [],
@@ -93,9 +103,10 @@ export const SPEC_PRESETS: Record<OrderType, Preset> = {
     categories: ["pickguard"],
     fields: {
       pickguard: ["pg_model","pg_material","pg_custom_finish","pg_custom_finish_details","pg_shielding","pg_shielding_details","pg_routing_add","pg_routing_add_details","pg_routing_remove","pg_routing_remove_details","pg_notes"],
-      body: [], 
-      neck: [], 
+      body: [],
+      neck: [],
       finish: [],
+      hardware: [],
       oberflaeche: [],
       repair: [],
       pickups: [],
@@ -108,9 +119,10 @@ export const SPEC_PRESETS: Record<OrderType, Preset> = {
     categories: ["pickups"],
     fields: {
       pickups: ["pickup_type","bobbin_1","bobbin_2","magnet_type","wire","dc_resistance_target","cover","pickup_surface_treatment","pickup_notes"],
-      body: [], 
-      neck: [], 
+      body: [],
+      neck: [],
       finish: [],
+      hardware: [],
       oberflaeche: [],
       repair: [],
       pickguard: [],
@@ -123,9 +135,10 @@ export const SPEC_PRESETS: Record<OrderType, Preset> = {
     categories: ["engraving"],
     fields: {
       engraving: ["engraving_material","engraving_area","engraving_depth_technique","engraving_vector_file","vectorization_needed","engraving_notes"],
-      body: [], 
-      neck: [], 
+      body: [],
+      neck: [],
       finish: [],
+      hardware: [],
       oberflaeche: [],
       repair: [],
       pickguard: [],
@@ -138,9 +151,10 @@ export const SPEC_PRESETS: Record<OrderType, Preset> = {
     categories: ["oberflaeche"],
     fields: {
       oberflaeche: ["objekt","oberflaeche_typ","farbe","aged","speziallack","notes"],
-      body: [], 
+      body: [],
       neck: [],
       finish: [],
+      hardware: [],
       repair: [],
       pickguard: [],
       pickups: [],
@@ -192,6 +206,8 @@ export const FIELD_LABELS: Record<string, string> = {
   spokewheel: "Spokewheel",
   // Feedback 02.10.2026 (ORD-2026-080)
   neck_carbon_rods: "Carbonfaser-Stäbe",
+  // Word-Vorlage des Chefs (10/2026)
+  trussrod: "Trussrod",
   finish_neck: "Hals-Finish",
   headstock_finish: "Headstock-Finish",
   headstock_logo: "Headstock Logo",
@@ -204,6 +220,8 @@ export const FIELD_LABELS: Record<string, string> = {
   neck_notes: "Hals-Notizen",
 
   // Finish fields
+  // Word-Vorlage des Chefs (10/2026): Lacksystem + Glanzgrad, z. B. "Polyurethan – High Gloss"
+  finish_type: "Lackart",
   finish_body: "Body-Finish",
   finish_body_top: "Body-Finish (Top)",
   finish_body_back: "Body-Finish (Korpus)",
@@ -216,6 +234,8 @@ export const FIELD_LABELS: Record<string, string> = {
   // Feedback 30.06.2026 (ORD-2026-056)
   locking_tuners: "Lockingtuner",
   strap_pins: "Gurtpins",
+  // Word-Vorlage des Chefs (10/2026), z. B. Bridge-Modell, String Through Body
+  hardware_extras: "Hardware-Extras",
   // Bewusst "Saitenstärke", nicht "Saiten": sonst kommen Markenwünsche zurück,
   // die wir nicht bedienen. Gefragt ist allein der Gauge.
   strings: "Saitenstärke",
@@ -279,6 +299,7 @@ export const CATEGORY_LABELS: Record<CategoryKey, string> = {
   body: "Body",
   neck: "Hals",
   finish: "Finish",
+  hardware: "Hardware",
   oberflaeche: "Oberflächenbehandlung",
   repair: "Reparatur",
   pickguard: "Pickguard",

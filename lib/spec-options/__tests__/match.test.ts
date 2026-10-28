@@ -54,6 +54,14 @@ describe('Ablehnungen und Notizen', () => {
     expect(notesFieldFor('GUITAR', 'neck_wood')).toBe('neck_notes');
     expect(notesFieldFor('GUITAR', 'hardware_color')).toBe('notes');
   });
+
+  it('Finish hat keine eigenen Notizen: allgemeine Notizen statt verwerfen', () => {
+    expect(notesFieldFor('GUITAR', 'finish_body')).toBe('notes');
+    expect(notesFieldFor('BODY', 'finish_body')).toBe('notes');
+    expect(notesFieldFor('NECK', 'finish_neck')).toBe('notes');
+    expect(notesFieldFor('NECK', 'neck_wood')).toBe('neck_notes');
+    expect(notesFieldFor('BODY', 'body_material')).toBe('body_notes');
+  });
 });
 
 describe('Modellstufe', () => {
