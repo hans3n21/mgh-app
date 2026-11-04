@@ -229,8 +229,9 @@ export function hasDatasheetLayout(orderType: string): boolean {
 function rowLines(def: RowDef, available: Set<string>, values: Record<string, string>, omit: Set<string>): DatasheetLine[] {
   const lines: DatasheetLine[] = [];
   for (const lineDef of def.lines) {
-    // Nur innerhalb einer Teilzeile entdoppeln: "Hals-Finish Oil/Wax" und
-    // "Headstock: Oil/Wax" sind zwei Angaben und muessen beide stehen bleiben.
+    // Innerhalb einer Teilzeile entdoppeln (Body Finish meist = Body-Finish,
+    // gekoppelte Felder). Zwischen Teilzeilen nur ganz gleiche Zeilen: "Oil/Wax"
+    // und "Headstock: Oil/Wax" sind zwei Angaben und bleiben beide stehen.
     const seen = new Set<string>();
     const texts: string[] = [];
     for (const part of lineDef.parts) {
@@ -239,16 +240,25 @@ function rowLines(def: RowDef, available: Set<string>, values: Record<string, st
       let text = partText(key, values);
       if (!text) continue;
       if (typeof part !== 'string') text = withPrefix(part.prefix, text);
-      const norm = text.toLowerCase();
-      if (seen.has(norm)) continue; // Body Finish meist = Body-Finish (gekoppelte Felder)
+      const norm = sameText(text);
+      if (seen.has(norm)) continue;
       seen.add(norm);
       texts.push(text);
     }
     if (texts.length === 0) continue;
     const joined = texts.join(' · ');
-    lines.push({ text: lineDef.prefix ? withPrefix(lineDef.prefix, joined) : joined, strong: Boolean(lineDef.strong) });
+    const text = lineDef.prefix ? withPrefix(lineDef.prefix, joined) : joined;
+    // Feedback 04.11.2026: "1 x Toggle, 1 x Volume" (Elektronik-Layout) und
+    // "1 x Toggle, 1x Volume" (Elektronik) nur einmal zeigen
+    if (lines.some((l) => sameText(l.text) === sameText(text))) continue;
+    lines.push({ text, strong: Boolean(lineDef.strong) });
   }
   return lines;
+}
+
+/** Vergleichsform: ohne Gross-/Kleinschreibung und Leerzeichen */
+function sameText(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, '');
 }
 
 function rowKeys(def: RowDef, available: Set<string>, order: string[]): string[] {

@@ -158,6 +158,15 @@ describe('Datenblatt-Aufbau nach Word-Vorlage', () => {
 		expect(rowsOf(view, 'finish')['Body-Finish']).toBe('Top: Racing Green Metallic\nKorpus: Oil/Wax');
 	});
 
+	it('fast gleiche Elektronik-Angaben (nur Leerzeichen anders) stehen einmal da', () => {
+		const view = buildDatasheetView('GUITAR', {
+			body_electronics_layout: '1 x Toggle, 1 x Volume',
+			electronics: '1 x Toggle, 1x Volume',
+			elektronikparts: 'CTS Poti',
+		});
+		expect(rowsOf(view, 'body')['Elektronik']).toBe('1 x Toggle, 1 x Volume\nCTS Poti');
+	});
+
 	it('Headstock-Finish bleibt stehen, auch wenn es dem Hals-Finish gleicht', () => {
 		const view = buildDatasheetView('GUITAR', { finish_neck: 'Oil/Wax', headstock_finish: 'Oil/Wax' });
 		expect(rowsOf(view, 'finish')['Hals-Finish']).toBe('Oil/Wax\nHeadstock: Oil/Wax');
