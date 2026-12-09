@@ -36,7 +36,7 @@ export default function PackenBereich() {
       <PackenListeClient
         selectedId={twoColumns ? selected : null}
         onSelect={twoColumns ? select : undefined}
-        onLoaded={(orders) => setFirstId((orders.find((o) => !o.waiting) ?? orders[0])?.id ?? null)}
+        onLoaded={(orders) => setFirstId(orders[0]?.id ?? null)} // schon sortiert, Wartende hinten
         refreshKey={refreshKey}
       />
       {twoColumns && (

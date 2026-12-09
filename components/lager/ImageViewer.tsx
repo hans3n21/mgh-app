@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { optimizedImageUrl } from './useShopData';
 
 /** Produktbild bildschirmfuellend; antippen oder Esc schliesst. */
 export default function ImageViewer({ src, title, subtitle, onClose }: { src: string; title: string; subtitle?: string; onClose: () => void }) {
   const closeRef = useRef(onClose);
+  const [big, setBig] = useState(true);
   useEffect(() => {
     closeRef.current = onClose;
   });
@@ -29,7 +31,11 @@ export default function ImageViewer({ src, title, subtitle, onClose }: { src: st
       className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 bg-black/90 p-4"
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={title} className="max-h-[78vh] max-w-full rounded-lg bg-white object-contain" />
+      <img
+        src={big ? optimizedImageUrl(src, 1200) : src}
+        onError={() => setBig(false)}
+        alt={title}
+        className="max-h-[78vh] max-w-full rounded-lg bg-white object-contain" />
       <div className="max-w-xl text-center">
         <div className="text-base font-semibold text-white">{title}</div>
         {subtitle && <div className="text-sm text-slate-400">{subtitle}</div>}

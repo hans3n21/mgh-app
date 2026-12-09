@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { ShopCategory } from '@/lib/shop/types';
+import LagerPlan from './LagerPlan';
 import {
   moveItem,
   moveStation,
@@ -131,6 +132,11 @@ export default function LaufwegClient() {
         </span>
       </div>
 
+      <LagerPlan
+        items={laufweg.items}
+        onPick={(id) => document.getElementById(`station-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+      />
+
       {unsorted.length > 0 && (
         <section className="mb-4 rounded-xl border border-amber-800/60 bg-amber-950/30 p-2">
           <h2 className="px-1 pb-1 text-sm font-bold text-amber-200">Noch nicht einsortiert ({unsorted.length})</h2>
@@ -159,7 +165,7 @@ export default function LaufwegClient() {
               return n;
             })();
             return (
-              <div key={`s:${it.id}`} ref={(el) => void (el ? rowEls.current.set(index, el) : rowEls.current.delete(index))}>
+              <div key={`s:${it.id}`} id={`station-${it.id}`} className="scroll-mt-4" ref={(el) => void (el ? rowEls.current.set(index, el) : rowEls.current.delete(index))}>
                 {dropLine(index)}
                 <div className="flex items-center gap-2 px-1 pt-4">
                   <span

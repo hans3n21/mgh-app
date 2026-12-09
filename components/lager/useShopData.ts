@@ -107,9 +107,15 @@ export function formatPrice(n: number | null): string {
 }
 
 /** WordPress legt meist eine 150er-Vorschau neben das Bild; die laedt am Handy schneller. */
-export function thumbUrl(src: string | null): string | null {
-  if (!src) return null;
-  return src.replace(/(\.[a-z0-9]+)(\?.*)?$/i, '-150x150$1');
+/**
+ * Produktbild verkleinert ueber den Bild-Optimierer der App (next.config:
+ * images). Der Shop hat keine kleinen Vorschauen unter festem Namen und
+ * verbietet dem Browser das Zwischenspeichern; die App verkleinert jedes Bild
+ * einmal und haelt es dann 30 Tage vor. width muss in images.imageSizes oder
+ * deviceSizes stehen (96, 128, 1200 ...).
+ */
+export function optimizedImageUrl(src: string, width: number): string {
+  return `/_next/image?url=${encodeURIComponent(src)}&w=${width}&q=70`;
 }
 
 export interface StockResult {

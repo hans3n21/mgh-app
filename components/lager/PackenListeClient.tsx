@@ -19,10 +19,22 @@ interface Props {
 
 const STATUS_ORDER = ['processing', 'on-hold', 'pending'];
 
-/** Nach Status gruppiert; innerhalb einer Gruppe stehen wartende Bestellungen hinten. */
-function sortForPacking(orders: PackOrderSummary[]) {
+type SortDir = 'oldest' | 'newest';
+const SORT_KEY = 'lager:packen-sortierung';
+
+/**
+ * Nach Status gruppiert; innerhalb einer Gruppe stehen wartende Bestellungen
+ * hinten, sonst nach Bestelldatum (aelteste oder neueste zuerst).
+ */
+function sortForPacking(orders: PackOrderSummary[], dir: SortDir) {
   const rank = (st: string) => (STATUS_ORDER.includes(st) ? STATUS_ORDER.indexOf(st) : STATUS_ORDER.length);
-  return [...orders].sort((a, b) => rank(a.status) - rank(b.status) || Number(!!a.waiting) - Number(!!b.waiting));
+  const sign = dir === 'newest' ? -1 : 1;
+  return [...orders].sort(
+    (a, b) =>
+      rank(a.status) - rank(b.status) ||
+      Number(!!a.waiting) - Number(!!b.waiting) ||
+      sign * (new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()),
+  );
 }
 
 /** Farbe des Bestelldatums: frisch gruen, nach einer Woche auffaellig. */
@@ -45,6 +57,20 @@ export default function PackenListeClient({ selectedId, onSelect, onLoaded, refr
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [picked, setPicked] = useState<Record<number, number>>({});
+  const [sortDir, setSortDir] = useState<SortDir>('oldest');
+  const sortRef = useRef<SortDir>('oldest');
+  useEffect(() => {
+    const saved = localStorage.getItem(SORT_KEY);
+    if (saved === 'newest' || saved === 'oldest') {
+      sortRef.current = saved;
+      setSortDir(saved);
+    }
+  }, []);
+  const changeSort = (dir: SortDir) => {
+    sortRef.current = dir;
+    setSortDir(dir);
+    localStorage.setItem(SORT_KEY, dir);
+  };
   const onLoadedRef = useRef(onLoaded);
   useEffect(() => {
     onLoadedRef.current = onLoaded;
@@ -63,7 +89,7 @@ export default function PackenListeClient({ selectedId, onSelect, onLoaded, refr
       packCache.listAt = data.loadedAt;
       setOrders(data.orders);
       setLoadedAt(data.loadedAt);
-      onLoadedRef.current?.(data.orders);
+      onLoadedRef.current?.(sortForPacking(data.orders, sortRef.current));
       if (!fresh && Date.now() - data.loadedAt > 30_000) {
         await load(true);
         return;
@@ -85,7 +111,7 @@ export default function PackenListeClient({ selectedId, onSelect, onLoaded, refr
     if (orders) setPicked(pickedCounts(orders));
   }, [orders, selectedId]);
 
-  const shown = orders ? sortForPacking(orders) : null;
+  const shown = orders ? sortForPacking(orders, sortDir) : null;
 
   return (
     <div className="pb-24 lg:pb-4">
@@ -100,6 +126,25 @@ export default function PackenListeClient({ selectedId, onSelect, onLoaded, refr
               ? `${new Date(loadedAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · neu laden`
               : 'Neu laden'}
         </button>
+      </div>
+
+      <div role="group" aria-label="Sortierung" className="mb-2 grid grid-cols-2 gap-1 rounded-xl bg-slate-900 p-1 text-xs font-semibold">
+        {(
+          [
+            ['oldest', 'Älteste zuerst'],
+            ['newest', 'Neueste zuerst'],
+          ] as const
+        ).map(([dir, label]) => (
+          <button
+            key={dir}
+            type="button"
+            aria-pressed={sortDir === dir}
+            onClick={() => changeSort(dir)}
+            className={`min-h-9 rounded-lg ${sortDir === dir ? 'bg-slate-700 text-slate-50' : 'text-slate-400'}`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {error && <p className="mb-2 rounded-xl border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">Shop nicht erreichbar: {error}</p>}

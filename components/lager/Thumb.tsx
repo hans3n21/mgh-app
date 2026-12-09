@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import ImageViewer from './ImageViewer';
-import { thumbUrl } from './useShopData';
+import { optimizedImageUrl } from './useShopData';
 
 interface Props {
   src: string | null;
@@ -12,7 +12,7 @@ interface Props {
   zoom?: { title: string; subtitle?: string };
 }
 
-/** Produktbild: erst die kleine Vorschau des Shops, sonst das Original, sonst eine leere Flaeche. */
+/** Produktbild: verkleinert von der App, sonst das Original, sonst eine leere Flaeche. */
 export default function Thumb({ src, alt = '', size = 48, zoom }: Props) {
   const [step, setStep] = useState(0);
   const [open, setOpen] = useState(false);
@@ -23,7 +23,8 @@ export default function Thumb({ src, alt = '', size = 48, zoom }: Props) {
   const img = (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={step === 0 ? thumbUrl(src)! : src}
+      src={step === 0 ? optimizedImageUrl(src, size > 64 ? 256 : size > 48 ? 128 : 96) : src}
+      decoding="async"
       alt={alt}
       loading="lazy"
       onError={() => setStep((s) => s + 1)}
