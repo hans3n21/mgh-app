@@ -54,10 +54,11 @@
 - Client-seitige Bildkomprimierung vor Upload
 - Update-Nachrichten an Kunden (Template konfigurierbar)
 
-### Lager (Inventur und Laufweg)
-- `/app/lager`: Inventur am Handy – alle Shop-Produkte mit Varianten, Suche nach Art.-Nr. (PUZ, HW, AP …) oder Name, Bestand ändern und gesammelt in den Shop schreiben
-- `/app/lager/laufweg`: Kategorien in Laufrichtung sortieren (Stationen, z. B. U links/hinten/rechts + Turm), Unterkategorien oder einzelne Teile woanders ablegen; Packlisten folgen später dieser Reihenfolge
-- Logik: `lib/shop/laufweg.ts` (rein, getestet), Katalog-Zwischenspeicher `lib/shop/catalog.ts`, Laufweg in `SystemSetting` `shop:laufweg`
+### Lager (Packen, Inventur, Laufweg)
+- `/app/lager`: offene Shop-Bestellungen; `/app/lager/packen/[id]`: Packliste mit Kunde und Adresse oben, Teile nach Laufweg sortiert, abhaken (Häkchen nur auf dem Gerät), „Bestand nach Entnahme“ direkt ändern, Teil „liegt woanders“ ablegen, danach Bestellung im Shop öffnen (Label)
+- `/app/lager/inventur`: Inventur am Handy – alle Shop-Produkte mit Varianten, Suche nach Art.-Nr. (PUZ, HW, AP …) oder Name, Bestand ändern und gesammelt in den Shop schreiben
+- `/app/lager/laufweg`: Kategorien in Laufrichtung sortieren (Stationen, z. B. U links/hinten/rechts + Turm), Unterkategorien oder einzelne Teile woanders ablegen; Packlisten folgen dieser Reihenfolge
+- Logik: `lib/shop/laufweg.ts` (rein, getestet), Katalog-Zwischenspeicher `lib/shop/catalog.ts`, Bestellungen `lib/shop/orders.ts`, Laufweg in `SystemSetting` `shop:laufweg`
 
 ### Aufgaben-Delegation (OrderTask)
 - Aufgaben an Kollegen delegieren, optional mit Anhängen

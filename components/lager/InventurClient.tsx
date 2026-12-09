@@ -5,7 +5,8 @@ import Link from 'next/link';
 import type { ShopProduct, ShopVariation } from '@/lib/shop/types';
 import { placeCategories, placeProduct, setProductStation, type Placement, type StationItem } from '@/lib/shop/laufweg';
 import StockStepper from './StockStepper';
-import { formatPrice, thumbUrl, useShopData } from './useShopData';
+import Thumb from './Thumb';
+import { formatPrice, saveStock, useShopData } from './useShopData';
 
 interface Edit {
   id: number;
@@ -24,23 +25,6 @@ interface Row {
 }
 
 const PAGE = 60;
-
-function Thumb({ src, alt }: { src: string | null; alt: string }) {
-  const [step, setStep] = useState(0); // 0 = Vorschaubild, 1 = Originalbild, 2 = keins
-  if (!src || step === 2) {
-    return <div className="h-12 w-12 shrink-0 rounded-lg bg-slate-800" aria-hidden="true" />;
-  }
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={step === 0 ? thumbUrl(src)! : src}
-      alt={alt}
-      loading="lazy"
-      onError={() => setStep((s) => s + 1)}
-      className="h-12 w-12 shrink-0 rounded-lg bg-slate-800 object-cover"
-    />
-  );
-}
 
 function stockSum(p: ShopProduct): number | null {
   if (p.type === 'variable' && p.variations.some((v) => v.manageStock === true)) {
@@ -142,14 +126,8 @@ export default function InventurClient() {
     const done = new Map<number, number | null>();
     try {
       for (let i = 0; i < list.length; i += 100) {
-        const r = await fetch('/api/shop/stock', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ updates: list.slice(i, i + 100).map(({ id, parentId, stock }) => ({ id, parentId, stock })) }),
-        });
-        const data = await r.json();
-        if (!r.ok) throw new Error(data.error || 'Speichern fehlgeschlagen');
-        for (const res of data.results as { id: number; stock: number | null; error?: string }[]) {
+        const results = await saveStock(list.slice(i, i + 100).map(({ id, parentId, stock }) => ({ id, parentId, stock })));
+        for (const res of results) {
           if (res.error) failed.push(res.error);
           else done.set(res.id, res.stock);
         }

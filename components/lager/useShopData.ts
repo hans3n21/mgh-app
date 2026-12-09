@@ -111,3 +111,21 @@ export function thumbUrl(src: string | null): string | null {
   if (!src) return null;
   return src.replace(/(\.[a-z0-9]+)(\?.*)?$/i, '-150x150$1');
 }
+
+export interface StockResult {
+  id: number;
+  stock: number | null;
+  error?: string;
+}
+
+/** Bestaende in den Shop schreiben (max. 100 je Aufruf). */
+export async function saveStock(updates: { id: number; parentId: number | null; stock: number }[]): Promise<StockResult[]> {
+  const r = await fetch('/api/shop/stock', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ updates }),
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || 'Speichern fehlgeschlagen');
+  return data.results as StockResult[];
+}

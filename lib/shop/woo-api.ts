@@ -9,8 +9,13 @@ function env(name: string): string {
   return v;
 }
 
+/** Adresse des Shops ohne Schraegstrich am Ende, z. B. fuer Links ins Shop-Backend. */
+export function shopBaseUrl(): string {
+  return env('WC_BASE_URL').replace(/\/$/, '');
+}
+
 function apiBase(): string {
-  return `${env('WC_BASE_URL').replace(/\/$/, '')}/wp-json/wc/v3`;
+  return `${shopBaseUrl()}/wp-json/wc/v3`;
 }
 
 function credentials() {

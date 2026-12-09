@@ -9,7 +9,7 @@
 - **DB**: `import { prisma } from '@/lib/prisma'`
 - **Error-Format**: `{ error: string, details?: any }`
 
-## Alle Endpunkte (71 Routes)
+## Alle Endpunkte (73 Routes)
 
 ### Lokale Mail-Analyse (GLiNER-Dienst, services/mail-ai)
 | Route | Methods | Beschreibung |
@@ -39,6 +39,8 @@ Der frühere Laya-Pilot, die eingefrorenen Prüffälle mit Modellvergleich und d
 |---|---|---|
 | `/api/shop/catalog` | GET | Produkte, Varianten und Kategorien des WooCommerce-Shops aus dem Zwischenspeicher im Server (`lib/shop/catalog.ts`, Kopie in `%TEMP%/mgh-app-shop-catalog.json`). Älter als 15 Min → Auffrischen im Hintergrund; `?refresh=1` wartet auf einen frischen Abgleich (~2–3 Min). Keine Kundendaten. |
 | `/api/shop/stock` | POST | `{ updates: [{ id, parentId, stock }] }` (max. 100): schreibt Bestände per Batch in den Shop, schaltet dabei `manage_stock` ein; `parentId` = Hauptprodukt bei Varianten. |
+| `/api/shop/orders` | GET | Offene Shop-Bestellungen (Status `processing`, älteste zuerst) mit Ort, Stückzahl, Versandart und erster/letzter Laufweg-Station. Live aus dem Shop; nichts wird geloggt. |
+| `/api/shop/orders/[id]` | GET | Packliste einer Bestellung (`lib/shop/orders.ts`): Lieferadresse, Kundennotiz, Positionen nach Laufweg sortiert, Bestand live (`reduced` = Shop hat schon abgezogen), Link ins Shop-Backend. |
 | `/api/shop/laufweg` | GET, PUT, POST | Reihenfolge der Kategorien im Lager (Stationen, ausgelagerte Unterkategorien, „Liegt woanders“ je Produkt) in `SystemSetting` `shop:laufweg`. POST = PUT für `navigator.sendBeacon` beim Verlassen der Seite. |
 
 ### Auth

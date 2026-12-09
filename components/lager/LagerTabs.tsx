@@ -4,16 +4,17 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const TABS = [
-  { href: '/app/lager', label: 'Inventur' },
+  { href: '/app/lager', label: 'Packen' },
+  { href: '/app/lager/inventur', label: 'Inventur' },
   { href: '/app/lager/laufweg', label: 'Laufweg' },
 ];
 
 export default function LagerTabs() {
   const pathname = usePathname();
   return (
-    <nav className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-slate-900 p-1" aria-label="Lager">
+    <nav className="mb-3 grid grid-cols-3 gap-1 rounded-xl bg-slate-900 p-1" aria-label="Lager">
       {TABS.map((t) => {
-        const active = pathname === t.href;
+        const active = t.href === '/app/lager' ? pathname === t.href || !!pathname?.startsWith('/app/lager/packen') : pathname === t.href;
         return (
           <Link
             key={t.href}
