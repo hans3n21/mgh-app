@@ -117,8 +117,8 @@ export default function PacklisteClient({ orderId, embedded = false, onChanged }
     return (
       <div className="flex flex-col gap-3">
         {!embedded && (
-          <Link href="/app/lager" className="min-h-10 text-sm text-slate-400">
-            ‹ Bestellungen
+          <Link href="/app/lager" className="inline-flex min-h-11 w-fit items-center rounded-xl bg-slate-800 px-4 text-sm font-semibold text-slate-100">
+            ‹ Übersicht
           </Link>
         )}
         <p className="rounded-xl border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">{error}</p>
@@ -132,15 +132,9 @@ export default function PacklisteClient({ orderId, embedded = false, onChanged }
 
   return (
     <div className={embedded ? 'pt-3' : 'pb-56'}>
+      {!embedded && <BackBar name={order.shipping.name} number={order.number} />}
       <div className={`mb-3 bg-slate-900 px-4 pb-4 pt-2 ${embedded ? 'rounded-2xl' : '-mx-3 sm:mx-0 sm:rounded-2xl'}`}>
-        <div className="flex min-h-10 items-center justify-between gap-2">
-          {embedded ? (
-            <span />
-          ) : (
-            <Link href="/app/lager" className="inline-flex min-h-10 items-center text-sm text-slate-400">
-              ‹ Bestellungen
-            </Link>
-          )}
+        <div className="flex min-h-10 items-center justify-end gap-2">
           <button
             type="button"
             onClick={() => load(true)}
@@ -391,5 +385,50 @@ function PaymentSummary({ payment }: { payment: PackOrder['payment'] }) {
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * Zurueck zur Uebersicht: oben in der Packliste und, sobald das aus dem Bild
+ * gescrollt ist, als feste Leiste am oberen Rand. (sticky geht hier nicht: der
+ * App-Rahmen hat overflow-x-hidden.)
+ */
+function BackBar({ name, number }: { name: string; number: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pinned, setPinned] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setPinned(!e.isIntersecting && e.boundingClientRect.top < 0));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const content = (
+    <>
+      <Link
+        href="/app/lager"
+        className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl bg-slate-800 px-4 text-sm font-semibold text-slate-100 active:bg-slate-700"
+      >
+        <span aria-hidden="true" className="text-lg leading-none">
+          ‹
+        </span>{' '}
+        Übersicht
+      </Link>
+      <span className="min-w-0 truncate text-sm text-slate-400">
+        <span className="font-semibold text-slate-200">{name || 'Ohne Namen'}</span> · #{number}
+      </span>
+    </>
+  );
+  return (
+    <>
+      <div ref={ref} className="mb-2 flex items-center gap-3">
+        {content}
+      </div>
+      {pinned && (
+        <div className="fixed inset-x-0 top-0 z-50 border-b border-slate-800 bg-slate-950/95 px-3 py-2 backdrop-blur">
+          <div className="mx-auto flex max-w-2xl items-center gap-3">{content}</div>
+        </div>
+      )}
+    </>
   );
 }
