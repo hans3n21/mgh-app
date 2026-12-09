@@ -5,8 +5,8 @@ export const metadata = { title: 'Lager · Packen' };
 
 export default function PackenPage() {
   return (
-    <div className="mx-auto max-w-2xl lg:max-w-6xl">
-      <div className="lg:max-w-2xl">
+    <div className="mx-auto max-w-2xl md:max-w-6xl">
+      <div className="md:max-w-2xl">
         <LagerTabs />
       </div>
       <PackenBereich />

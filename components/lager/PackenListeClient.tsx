@@ -90,14 +90,14 @@ export default function PackenListeClient({ selectedId, onSelect, onLoaded, refr
   return (
     <div className="pb-24 lg:pb-4">
       <div className="mb-2 flex items-center justify-between gap-2 px-1">
-        <h1 className="text-xs font-bold uppercase tracking-wide text-slate-400">Offene Bestellungen</h1>
-        <button type="button" onClick={() => load(true)} disabled={loading} className="min-h-9 rounded px-2 text-sm text-sky-400 disabled:text-slate-500">
+        <h1 className="truncate text-xs font-bold uppercase tracking-wide text-slate-400">Offene Bestellungen</h1>
+        <button type="button" onClick={() => load(true)} disabled={loading} className="min-h-9 shrink-0 whitespace-nowrap rounded px-2 text-sm text-sky-400 disabled:text-slate-500">
           {loading
             ? orders
               ? 'prüft auf Neues …'
               : 'Lädt …'
             : loadedAt
-              ? `Stand ${new Date(loadedAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · neu laden`
+              ? `${new Date(loadedAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · neu laden`
               : 'Neu laden'}
         </button>
       </div>

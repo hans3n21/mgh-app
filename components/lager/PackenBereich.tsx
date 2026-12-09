@@ -7,12 +7,19 @@ import { useMediaQuery } from './useMediaQuery';
 
 /**
  * Packen: am Handy nur die Liste (Antippen oeffnet die Packliste),
- * am Desktop links die Liste und rechts die gewaehlte Packliste.
+ * ab Tablet-Breite (auch hochkant, 768 px) links die Liste und rechts die
+ * gewaehlte Packliste.
  */
 export default function PackenBereich() {
-  const isDesktop = useMediaQuery('(min-width: 1024px)');
+  const twoColumns = useMediaQuery('(min-width: 768px)');
   const [selected, setSelected] = useState<number | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [firstId, setFirstId] = useState<number | null>(null);
+
+  // Zwei Spalten (auch nach dem Drehen des Tablets): rechts gleich die erste Bestellung zeigen.
+  useEffect(() => {
+    if (twoColumns && firstId) setSelected((cur) => cur ?? firstId);
+  }, [twoColumns, firstId]);
 
   useEffect(() => {
     const id = Number(new URLSearchParams(window.location.search).get('id'));
@@ -25,17 +32,17 @@ export default function PackenBereich() {
   }, []);
 
   return (
-    <div className="lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start lg:gap-6">
+    <div className="md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:items-start md:gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-6">
       <PackenListeClient
-        selectedId={isDesktop ? selected : null}
-        onSelect={isDesktop ? select : undefined}
-        onLoaded={(orders) => {
-          if (isDesktop && orders[0]) setSelected((cur) => cur ?? orders[0].id);
-        }}
+        selectedId={twoColumns ? selected : null}
+        onSelect={twoColumns ? select : undefined}
+        onLoaded={(orders) => setFirstId((orders.find((o) => !o.waiting) ?? orders[0])?.id ?? null)}
         refreshKey={refreshKey}
       />
-      {isDesktop && (
-        <div className="sticky top-4 max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl border border-slate-800 bg-slate-950 px-3">
+      {twoColumns && (
+        // Hoehe: ungescrollt beginnt die Spalte ~9 rem unter der Oberkante (Kopf + Reiter);
+        // unter lg liegt unten zusaetzlich die Navigationsleiste (84 px).
+        <div className="sticky top-4 max-h-[calc(100dvh-9.5rem-84px)] overflow-y-auto lg:max-h-[calc(100dvh-9.5rem)] rounded-2xl border border-slate-800 bg-slate-950 px-3">
           {selected ? (
             <PacklisteClient key={selected} orderId={selected} embedded onChanged={() => setRefreshKey((k) => k + 1)} />
           ) : (
