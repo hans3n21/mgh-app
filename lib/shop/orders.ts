@@ -25,14 +25,52 @@ interface DetailEntry {
   at: number;
   data: PackOrder;
 }
-const g = globalThis as unknown as { __mghPackCache?: Map<number, DetailEntry>; __mghPackWarm?: Promise<void> | null };
+const g = globalThis as unknown as {
+  __mghPackCache?: Map<number, DetailEntry>;
+  __mghPackWarm?: Promise<void> | null;
+  __mghPackList?: { at: number; data: PackOrderSummary[] } | null;
+  __mghPackListLoading?: Promise<PackOrderSummary[]> | null;
+  __mghPackRefreshing?: Set<number>;
+};
 const detailCache = (g.__mghPackCache ??= new Map());
+const refreshing = (g.__mghPackRefreshing ??= new Set());
+
+/** Liste gilt so lange als frisch; danach wird sie beim naechsten Abruf im Hintergrund neu geholt. */
+const LIST_FRESH_MS = 20_000;
+
+/**
+ * Offene Bestellungen: sofort aus dem Speicher, wenn vorhanden (aelter als
+ * 20 s: im Hintergrund auffrischen). fresh = auf den Shop warten.
+ */
+export async function getOpenOrders(opts: { fresh?: boolean } = {}): Promise<{ orders: PackOrderSummary[]; loadedAt: number }> {
+  const hit = g.__mghPackList;
+  if (hit && !opts.fresh) {
+    if (Date.now() - hit.at > LIST_FRESH_MS) loadList().catch(() => null);
+    return { orders: hit.data, loadedAt: hit.at };
+  }
+  const orders = await loadList();
+  return { orders, loadedAt: g.__mghPackList?.at ?? Date.now() };
+}
+
+function loadList(): Promise<PackOrderSummary[]> {
+  if (!g.__mghPackListLoading) {
+    g.__mghPackListLoading = listOpenOrders()
+      .then((data) => {
+        g.__mghPackList = { at: Date.now(), data };
+        return data;
+      })
+      .finally(() => {
+        g.__mghPackListLoading = null;
+      });
+  }
+  return g.__mghPackListLoading;
+}
 
 interface WooAddress {
   first_name: string; last_name: string; company: string;
   address_1: string; address_2: string; postcode: string; city: string; country: string;
 }
-interface WooMeta { key: string; value: unknown }
+interface WooMeta { key: string; value: unknown; display_key?: string; display_value?: unknown }
 interface WooLineItem {
   id: number; name: string; product_id: number; variation_id: number; quantity: number;
   sku: string; image?: { src?: string }; meta_data: WooMeta[];
@@ -44,6 +82,13 @@ interface WooOrder {
 }
 
 const ORDER_FIELDS = 'id,number,status,date_created,date_modified,billing,shipping,customer_note,shipping_lines,line_items';
+
+/** Meta-Wert als lesbarer Text (ohne HTML, Entities aufgeloest). */
+function plainText(v: unknown): string {
+  if (v === null || v === undefined) return '';
+  const s = typeof v === 'string' || typeof v === 'number' ? String(v) : Array.isArray(v) ? v.map(plainText).join(', ') : '';
+  return decodeEntities(s.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim();
+}
 
 function hasAddress(a?: WooAddress) {
   return !!a && !!(a.address_1 || a.city);
@@ -131,10 +176,26 @@ function warmDetails(ids: number[]) {
     });
 }
 
-/** Packliste aus dem Speicher (wenn aktuell) oder frisch aus dem Shop. */
+/**
+ * Packliste aus dem Speicher, solange die Bestellung im Shop unveraendert ist
+ * (die Liste prueft date_modified). Aelter als 10 Min.: trotzdem sofort
+ * liefern und den Bestand im Hintergrund auffrischen. fresh = neu holen.
+ */
 export async function getPackOrder(id: number, opts: { fresh?: boolean } = {}): Promise<PackOrder> {
   const hit = detailCache.get(id);
-  if (hit && !opts.fresh && Date.now() - hit.at < DETAIL_MAX_AGE_MS) return hit.data;
+  if (hit && !opts.fresh) {
+    if (Date.now() - hit.at > DETAIL_MAX_AGE_MS && !refreshing.has(id)) {
+      refreshing.add(id);
+      loadPackOrder(id)
+        .catch(() => null)
+        .finally(() => refreshing.delete(id));
+    }
+    return hit.data;
+  }
+  return loadPackOrder(id);
+}
+
+async function loadPackOrder(id: number): Promise<PackOrder> {
   const { data, modified } = await fetchPackOrder(id);
   detailCache.set(id, { data, modified, at: Date.now() });
   return data;
@@ -143,6 +204,7 @@ export async function getPackOrder(id: number, opts: { fresh?: boolean } = {}): 
 /** Packliste neu holen lassen (z. B. nachdem ein Label den Status geaendert hat). */
 export function forgetPackOrder(id: number) {
   detailCache.delete(id);
+  g.__mghPackList = null;
 }
 
 /** Gespeicherte Bestaende in den zwischengespeicherten Packlisten nachtragen. */
@@ -195,6 +257,14 @@ async function fetchPackOrder(id: number): Promise<{ data: PackOrder; modified: 
     }
     const p = li.product_id ? place(placer, li.product_id, parent?.categories?.map((c) => c.id)) : null;
     const reducedMeta = li.meta_data.find((m) => m.key === '_reduced_stock');
+    const details = li.meta_data
+      .filter((m) => m.key && !m.key.startsWith('_'))
+      .map((m) => ({
+        label: plainText(m.display_key || m.key),
+        value: plainText(m.display_value ?? m.value),
+        highlight: !m.key.startsWith('pa_'),
+      }))
+      .filter((d) => d.label && d.value);
     return {
       lineId: li.id,
       productId: li.product_id,
@@ -206,6 +276,7 @@ async function fetchPackOrder(id: number): Promise<{ data: PackOrder; modified: 
       stock,
       stockTarget,
       reduced: !!reducedMeta && Number(reducedMeta.value) > 0,
+      details,
       stationId: p?.stationId ?? null,
       stationName: p ? p.stationName : 'Ohne Produkt im Shop',
       categoryName: p?.viaCategoryId ? placer.catNames.get(p.viaCategoryId) ?? null : null,
@@ -254,9 +325,25 @@ async function fetchPackOrder(id: number): Promise<{ data: PackOrder; modified: 
  */
 export async function updateShippingAddress(id: number, address: PackAddress): Promise<PackOrder> {
   await wooPut(`/orders/${id}`, { shipping: address });
+  g.__mghPackList = null; // Name und Ort stehen auch in der Liste
   await wooPost(`/orders/${id}/notes`, {
     note: 'Lieferadresse in der Lager-App (MGH App) korrigiert.',
     customer_note: false,
   }).catch(() => null);
+  return getPackOrder(id, { fresh: true });
+}
+
+/** Status, die die Lager-App setzen darf (Abgeschlossen setzt das Label, Stornieren bleibt im Shop). */
+export const SETTABLE_STATUSES = ['processing', 'on-hold'] as const;
+export type SettableStatus = (typeof SETTABLE_STATUSES)[number];
+
+/**
+ * Bestellstatus im Shop aendern. WooCommerce vermerkt den Wechsel selbst als
+ * Notiz und verschickt die dazu eingestellte Kundenmail (z. B. "Bestellung in
+ * Bearbeitung").
+ */
+export async function updateOrderStatus(id: number, status: SettableStatus): Promise<PackOrder> {
+  await wooPut(`/orders/${id}`, { status });
+  g.__mghPackList = null; // Liste ist nach Status sortiert
   return getPackOrder(id, { fresh: true });
 }

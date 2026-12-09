@@ -71,6 +71,12 @@ export interface PackItem {
   stockTarget: { id: number; parentId: number | null } | null;
   /** Hat der Shop den Bestand fuer diese Position schon abgezogen? */
   reduced: boolean;
+  /**
+   * Angaben zur Position aus der Bestellung: Variantenmerkmale (Farbe ...) und
+   * freie Angaben des Kunden bzw. von uns (z. B. "Pickguard: 1:1 Kopie Tortoise").
+   * highlight = keine Standard-Eigenschaft, also unbedingt lesen.
+   */
+  details: { label: string; value: string; highlight: boolean }[];
   stationId: string | null;
   stationName: string;
   categoryName: string | null;

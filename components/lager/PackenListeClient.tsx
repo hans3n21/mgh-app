@@ -34,18 +34,24 @@ export default function PackenListeClient({ selectedId, onSelect, onLoaded, refr
     onLoadedRef.current = onLoaded;
   });
 
-  const load = useCallback(async () => {
+  // Der Server antwortet sofort aus seinem Speicher. Ist dessen Stand aelter
+  // als 30 s, wird still im Hintergrund beim Shop nachgefragt.
+  const load = useCallback(async (fresh = false) => {
     setLoading(true);
     setError(null);
     try {
-      const r = await fetch('/api/shop/orders', { cache: 'no-store' });
+      const r = await fetch(`/api/shop/orders${fresh ? '?fresh=1' : ''}`, { cache: 'no-store' });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || 'Shop nicht erreichbar');
       packCache.list = data.orders;
-      packCache.listAt = Date.now();
+      packCache.listAt = data.loadedAt;
       setOrders(data.orders);
-      setLoadedAt(packCache.listAt);
+      setLoadedAt(data.loadedAt);
       onLoadedRef.current?.(data.orders);
+      if (!fresh && Date.now() - data.loadedAt > 30_000) {
+        await load(true);
+        return;
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -67,9 +73,11 @@ export default function PackenListeClient({ selectedId, onSelect, onLoaded, refr
     <div className="pb-24 lg:pb-4">
       <div className="mb-2 flex items-center justify-between gap-2 px-1">
         <h1 className="text-xs font-bold uppercase tracking-wide text-slate-400">Offene Bestellungen</h1>
-        <button type="button" onClick={load} disabled={loading} className="min-h-9 rounded px-2 text-sm text-sky-400 disabled:text-slate-500">
+        <button type="button" onClick={() => load(true)} disabled={loading} className="min-h-9 rounded px-2 text-sm text-sky-400 disabled:text-slate-500">
           {loading
-            ? 'Lädt …'
+            ? orders
+              ? 'prüft auf Neues …'
+              : 'Lädt …'
             : loadedAt
               ? `Stand ${new Date(loadedAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · neu laden`
               : 'Neu laden'}

@@ -6,7 +6,7 @@ import type { PackItem, PackOrder } from '@/lib/shop/types';
 import { setProductStation, type Laufweg, type StationItem } from '@/lib/shop/laufweg';
 import AddressBlock from './AddressBlock';
 import LabelPanel from './LabelPanel';
-import StatusBadge from './StatusBadge';
+import StatusControl from './StatusControl';
 import StockStepper from './StockStepper';
 import Thumb from './Thumb';
 import { packCache } from './packCache';
@@ -160,7 +160,14 @@ export default function PacklisteClient({ orderId, embedded = false, onChanged }
           }}
         />
         <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-          <StatusBadge status={order.status} />
+          <StatusControl
+            order={order}
+            onSaved={(fresh) => {
+              packCache.orders.set(orderId, fresh);
+              setOrder(fresh);
+              onChanged?.();
+            }}
+          />
           <span>
             #{order.number}
             {order.shippingMethod && ` · ${order.shippingMethod}`}
@@ -236,9 +243,27 @@ export default function PacklisteClient({ orderId, embedded = false, onChanged }
                       {item.sku || 'ohne Art.-Nr.'}
                       {item.categoryName && ` · ${item.categoryName}`}
                     </span>
+                    {(item.details || [])
+                      .filter((d) => !d.highlight)
+                      .map((d, i) => (
+                        <span key={i} className="text-xs text-slate-300">
+                          {d.label}: <span className="font-semibold">{d.value}</span>
+                        </span>
+                      ))}
                   </span>
                 </button>
                 </div>
+                {(item.details || []).some((d) => d.highlight) && (
+                  <div className="mt-2 rounded-lg bg-amber-300 px-3 py-2 text-sm text-amber-950">
+                    {item.details
+                      .filter((d) => d.highlight)
+                      .map((d, i) => (
+                        <div key={i}>
+                          <span className="font-semibold">{d.label}:</span> {d.value}
+                        </div>
+                      ))}
+                  </div>
+                )}
 
                 {item.stockTarget && (
                   <div className="mt-2 flex items-center gap-2 border-t border-slate-800 pt-2">
