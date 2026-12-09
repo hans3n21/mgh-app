@@ -71,7 +71,7 @@ Der frühere Laya-Pilot, die eingefrorenen Prüffälle mit Modellvergleich und d
 | `/api/orders/[id]/tasks` | GET, POST | Aufgaben (OrderTask) erstellen/auflisten |
 | `/api/orders/[id]/tasks/[taskId]` | PUT, DELETE | Aufgabe bearbeiten/löschen |
 | `/api/orders/[id]/datasheet/latest` | GET | Neuestes Datenblatt des Auftrags |
-| `/api/orders/[id]/woocommerce` | POST | Auftrag an WooCommerce senden |
+| `/api/orders/[id]/woocommerce` | POST | Auftrag an WooCommerce senden. Ohne verknüpfte Shop-Bestellung: anlegen. Mit verknüpfter, unbezahlter Bestellung (pending/on-hold/failed): dieselbe Bestellung aktualisieren, keine neue. Bezahlt → 409 `SHOP_ORDER_PAID`. Storniert/erstattet/gelöscht → 409 `SHOP_ORDER_CLOSED`, neu anlegen erst mit `replaceClosed: true`. Läuft schon eine Übertragung → 409 `SYNC_RUNNING`. Mit `customLabel` (Extrakosten) immer eigene Bestellung, die Verknüpfung bleibt. Antwort: Auftrag + `shopAction` (created/updated/recovered) + `shopOrderId` |
 
 ### Mails (CRUD)
 | Route | Methods | Beschreibung |

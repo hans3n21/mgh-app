@@ -219,6 +219,10 @@ interface OrderDetailTabsNewProps {
   onShippingChange?: (shippingCents: number | null) => void;
   shopAmount?: string;
   onShopAmountChange?: (amount: string) => void;
+  /** Verknuepfte Shop-Bestellung: dann heisst der Knopf "Im Shop aktualisieren". */
+  shopOrderId?: string | null;
+  shopSyncing?: boolean;
+  onSyncToShop?: (amount: string) => void;
   amountLocked?: boolean;
   showSpecsTab?: boolean;
   hasUnreadComm?: boolean;
@@ -261,6 +265,9 @@ export default function OrderDetailTabsNew({
   onShippingChange,
   shopAmount = '',
   onShopAmountChange,
+  shopOrderId = null,
+  shopSyncing = false,
+  onSyncToShop,
   amountLocked = false,
   showSpecsTab = true,
   hasUnreadComm = false,
@@ -1628,18 +1635,20 @@ export default function OrderDetailTabsNew({
                     Raten-Knöpfe (Anzahlung/Restzahlung) sind bewusst weg. */}
                 <div className="flex items-center gap-2 w-full sm:w-auto justify-start sm:justify-end">
                   <button
+                    disabled={shopSyncing}
                     onClick={() => {
                       const value = isLocked ? shopAmount : (document.getElementById('endbetrag-input') as HTMLInputElement | null)?.value || '';
                       const isEmpty = !value || !value.trim();
                       if (isEmpty) { alert('Bitte Endbetrag eintragen.'); return; }
-                      const shippingNote = (shippingCents ?? 0) > 0
-                        ? ` (inkl. ${((shippingCents as number) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} € Versand als eigene Position)`
-                        : '';
-                      if (!confirm(`Möchten Sie den Auftrag jetzt an WooCommerce übertragen?${shippingNote}`)) return;
-                      document.dispatchEvent(new CustomEvent('sync-to-woo'));
+                      // Rueckfrage, Anlegen oder Aktualisieren: OrderDetailClient
+                      // (lib/shop-sync-client.ts).
+                      onSyncToShop?.(value);
                     }}
-                    className="rounded bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-xs font-medium w-full sm:w-auto"
-                  >Auftrag in Shop</button>
+                    title={shopOrderId
+                      ? `Shop-Bestellung #${shopOrderId} mit dem aktuellen Stand überschreiben, keine neue Bestellung`
+                      : 'Bestellung im Shop anlegen'}
+                    className="rounded bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-xs font-medium w-full sm:w-auto disabled:opacity-50 disabled:cursor-wait"
+                  >{shopSyncing ? 'Übertrage …' : shopOrderId ? 'Im Shop aktualisieren' : 'Auftrag in Shop'}</button>
                 </div>
               </div>
 
@@ -1689,19 +1698,29 @@ export default function OrderDetailTabsNew({
                     <input id="extra-amount" placeholder="Betrag (€)" className="w-28 rounded bg-slate-950 border border-slate-700 px-2 py-1" />
                     <input id="extra-label" placeholder="Begründung" className="min-w-52 flex-1 rounded bg-slate-950 border border-slate-700 px-2 py-1" />
                     <button
-                      className="ml-auto rounded bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-medium"
-                      onClick={async () => {
+                      className="ml-auto rounded bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-medium disabled:opacity-50 disabled:cursor-wait"
+                      onClick={async (e) => {
+                        const btn = e.currentTarget;
+                        if (btn.disabled) return;
                         const amountStr = (document.getElementById('extra-amount') as HTMLInputElement | null)?.value || '';
                         const label = (document.getElementById('extra-label') as HTMLInputElement | null)?.value || '';
                         const normalized = amountStr.replace(',', '.');
                         const parsed = parseFloat(normalized);
                         if (!label.trim() || isNaN(parsed) || parsed <= 0) { alert('Bitte Betrag und Begründung angeben.'); return; }
                         const amountCents = Math.round(parsed * 100);
-                        // Speichern
-                        await fetch(`/api/orders/${orderId}/extras`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ label, amountCents }) });
-                        // Bestellung mit Produkt/Preis erzeugen (nutzt WC_PRODUCT_ID_WORKORDER, sonst Fee)
-                        await fetch(`/api/orders/${orderId}/woocommerce`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'full', amountCents, customLabel: `Extra: ${label}` }) });
-                        alert('Extrakosten-Bestellung angelegt');
+                        btn.disabled = true;
+                        try {
+                          // Speichern
+                          await fetch(`/api/orders/${orderId}/extras`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ label, amountCents }) });
+                          // Bestellung mit Produkt/Preis erzeugen (nutzt WC_PRODUCT_ID_WORKORDER, sonst Fee).
+                          // Extrakosten sind bewusst eine EIGENE Bestellung neben der Hauptbestellung.
+                          const res = await fetch(`/api/orders/${orderId}/woocommerce`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amountCents, customLabel: `Extra: ${label}` }) });
+                          const data = await res.json().catch(() => ({} as Record<string, any>));
+                          if (!res.ok) { alert(res.status === 409 ? data.error : `Extrakosten-Bestellung fehlgeschlagen: ${data.details || data.error || res.status}`); return; }
+                          alert(`Extrakosten-Bestellung #${data.shopOrderId} angelegt`);
+                        } finally {
+                          btn.disabled = false;
+                        }
                       }}
                     >Bestellung erzeugen</button>
                   </div>

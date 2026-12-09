@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import OrderDetailTabsNew from '@/components/OrderDetailTabsNew';
 import { normalizeWorkflowStatus, WORKFLOW_STATUSES, WORKFLOW_STATUS_LABEL, WORKFLOW_STATUS_CLASS } from '@/lib/order-status';
+import { syncOrderToShop } from '@/lib/shop-sync-client';
 
 interface OrderImageLocal {
   id: string;
@@ -125,14 +126,7 @@ export default function OrderDetailClient({ order: initialOrder, users, currentU
       .then(res => res.json())
       .then(data => setPriceItems(data))
       .catch(console.error);
-
-    // Event zum Triggern aus Tabs unten
-    const handler = () => {
-      void syncToShop();
-    };
-    document.addEventListener('sync-to-woo', handler as EventListener);
-    return () => document.removeEventListener('sync-to-woo', handler as EventListener);
-  }, [shopAmount]);
+  }, []);
 
   const handleStatusChange = async (newStatus: string) => {
     try {
@@ -283,33 +277,36 @@ export default function OrderDetailClient({ order: initialOrder, users, currentU
     await patchOrderField({ nextStep: trimmed || null }, 'Notiz');
   };
 
-  const syncToShop = async () => {
+  // Sperre gegen Doppelklick: der State greift erst nach dem naechsten Render,
+  // ein schneller zweiter Klick kaeme sonst noch durch.
+  const syncLock = React.useRef(false);
+  const syncToShop = async (amountInput?: string) => {
+    if (syncLock.current) return;
+    syncLock.current = true;
     setSyncing(true);
     try {
       // Betrag optional wandeln -> Cents
       let amountCents: number | undefined = undefined;
-      if (shopAmount.trim()) {
-        const normalized = shopAmount.replace(',', '.');
-        const parsed = parseFloat(normalized);
-        if (!isNaN(parsed) && isFinite(parsed)) {
-          amountCents = Math.max(0, Math.round(parsed * 100));
+      const raw = (amountInput ?? shopAmount).trim();
+      if (raw) {
+        const parsed = parseFloat(raw.replace(',', '.'));
+        if (!isNaN(parsed) && isFinite(parsed) && parsed > 0) {
+          amountCents = Math.round(parsed * 100);
         }
       }
 
-      const res = await fetch(`/api/orders/${order.id}/woocommerce`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amountCents }),
+      const result = await syncOrderToShop({
+        orderId: order.id,
+        amountCents,
+        shopOrderId: order.wcOrderId,
+        shippingCents: order.shippingCents,
       });
-      if (res.ok) {
-        const updated = await res.json();
-        setOrder(updated);
+      if (result.ok && result.order) {
+        setOrder((prev) => ({ ...prev, ...result.order }));
         router.refresh();
-      } else {
-        const err = await res.json().catch(() => ({}) as Record<string, unknown>);
-        alert(`Shop-Sync fehlgeschlagen: ${err.details || err.error || res.status}`);
       }
     } finally {
+      syncLock.current = false;
       setSyncing(false);
     }
   };
@@ -523,6 +520,9 @@ export default function OrderDetailClient({ order: initialOrder, users, currentU
         onPaymentMethodChange={handlePaymentMethodChange}
         onDepositAmountChange={handleDepositAmountChange}
         shopAmount={shopAmount}
+        shopOrderId={order.wcOrderId ?? null}
+        shopSyncing={syncing}
+        onSyncToShop={(amount) => { void syncToShop(amount); }}
         amountLocked={order.finalAmountCents != null}
         onShopAmountChange={(amount) => {
           setShopAmount(amount);

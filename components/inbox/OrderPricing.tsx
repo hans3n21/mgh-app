@@ -1,5 +1,6 @@
 'use client';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { syncOrderToShop } from '@/lib/shop-sync-client';
 
 interface Props {
   orderId: string | null;
@@ -17,10 +18,13 @@ export default function OrderPricing({ orderId, orderType, onPriceUpdate, messag
   const [shippingCents, setShippingCents] = useState<number | null>(null);
   const [isLocked, setIsLocked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [shopOrderId, setShopOrderId] = useState<string | null>(null);
+  const syncLock = useRef(false);
   const hasAmount = shopAmount.trim().length > 0;
 
   // Lade gespeicherten Preis beim Auftragswechsel
   useEffect(() => {
+    setShopOrderId(null);
     if (!orderId) {
       setShopAmount('');
       setIsLocked(false);
@@ -36,6 +40,7 @@ export default function OrderPricing({ orderId, orderType, onPriceUpdate, messag
         if (res.ok) {
           const order = await res.json();
           setShippingCents(order.shippingCents ?? null);
+          setShopOrderId(order.wcOrderId ?? null);
           if (order.finalAmountCents) {
             const amount = (order.finalAmountCents / 100).toString();
             setShopAmount(amount);
@@ -109,37 +114,28 @@ export default function OrderPricing({ orderId, orderType, onPriceUpdate, messag
     }
   };
 
+  // Vorher schickte dieser Knopf nur ein Ereignis an die Auftragsseite -- im
+  // Posteingang hoerte niemand zu, es kam nur "wird übertragen" und sonst nichts.
   const syncToShop = async () => {
-    if (!orderId) return;
+    if (!orderId || syncLock.current) return;
 
-    const value = isLocked ? shopAmount : shopAmount;
-    const isEmpty = !value || !value.trim();
-
-    if (isEmpty) {
+    if (!shopAmount.trim()) {
       alert('Für die Shop-Übertragung bitte zuerst einen Endbetrag eintragen. Der interne Auftrag darf ohne Preis bestehen bleiben.');
       return;
     }
+    const parsed = parseFloat(shopAmount.replace(',', '.'));
+    const amountCents = Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 100) : undefined;
 
-    // Gleicher Hinweis wie auf der Detailseite: der Versand vom Auftrag geht
-    // beim Sync automatisch als eigene Versandposition mit.
-    const shippingNote = (shippingCents ?? 0) > 0
-      ? ` (inkl. ${((shippingCents as number) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} € Versand als eigene Position)`
-      : '';
-    if (!confirm(`Möchten Sie den Auftrag jetzt an WooCommerce übertragen?${shippingNote}`)) {
-      return;
-    }
-
+    syncLock.current = true;
     setSaving(true);
     try {
-      document.dispatchEvent(new CustomEvent('sync-to-woo', {
-        detail: { orderId }
-      } as CustomEventInit));
-
-      alert('Auftrag wird an WooCommerce übertragen...');
+      const result = await syncOrderToShop({ orderId, amountCents, shopOrderId, shippingCents });
+      if (result.ok && result.order?.wcOrderId) setShopOrderId(result.order.wcOrderId);
     } catch (error) {
       console.error('Fehler bei Shop-Übertragung:', error);
       alert('Fehler bei der Shop-Übertragung');
     } finally {
+      syncLock.current = false;
       setSaving(false);
     }
   };
@@ -199,10 +195,10 @@ export default function OrderPricing({ orderId, orderType, onPriceUpdate, messag
           <button
             onClick={syncToShop}
             disabled={saving || !hasAmount}
-            title={hasAmount ? 'Auftrag in WooCommerce anlegen' : 'Shop-Übertragung erst nach Endbetrag möglich'}
+            title={!hasAmount ? 'Shop-Übertragung erst nach Endbetrag möglich' : shopOrderId ? `Shop-Bestellung #${shopOrderId} mit dem aktuellen Stand überschreiben, keine neue Bestellung` : 'Auftrag in WooCommerce anlegen'}
             className="w-full text-xs px-3 py-2 bg-slate-700 hover:bg-slate-600 border border-slate-600 hover:border-slate-500 text-slate-200 rounded disabled:opacity-50 disabled:cursor-not-allowed font-medium"
           >
-            {saving ? 'Übertrage...' : 'In Shop anlegen'}
+            {saving ? 'Übertrage...' : shopOrderId ? 'Im Shop aktualisieren' : 'In Shop anlegen'}
           </button>
         </div>
       </div>
