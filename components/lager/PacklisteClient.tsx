@@ -7,6 +7,8 @@ import { setProductStation, type Laufweg, type StationItem } from '@/lib/shop/la
 import AddressBlock from './AddressBlock';
 import LabelPanel from './LabelPanel';
 import StatusControl from './StatusControl';
+import WaitingControl from './WaitingControl';
+import { relativeDay } from '@/lib/shop/dates';
 import StockStepper from './StockStepper';
 import Thumb from './Thumb';
 import { packCache } from './packCache';
@@ -169,10 +171,22 @@ export default function PacklisteClient({ orderId, embedded = false, onChanged }
             }}
           />
           <span>
-            #{order.number}
+            #{order.number} · bestellt <span className="font-semibold text-slate-300">{relativeDay(order.createdAt)}</span>
             {order.shippingMethod && ` · ${order.shippingMethod}`}
           </span>
         </p>
+        <WaitingControl
+          key={order.id}
+          orderId={order.id}
+          waiting={order.waiting ?? null}
+          suggestions={order.items.filter((i) => !picked[i.lineId]).map((i) => i.name)}
+          onSaved={(waiting) => {
+            const next = { ...order, waiting };
+            packCache.orders.set(orderId, next);
+            setOrder(next);
+            onChanged?.();
+          }}
+        />
         {order.customerNote && (
           <p className="mt-3 rounded-lg bg-amber-300 px-3 py-2 text-sm font-medium text-amber-950">
             Kundennotiz: {order.customerNote}

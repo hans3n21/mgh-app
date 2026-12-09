@@ -11,6 +11,7 @@
 import { decodeEntities, getCatalog } from './catalog';
 import { placeCategories, placeProduct, type Laufweg } from './laufweg';
 import { loadLaufweg } from './laufweg-store';
+import { loadWaitingNote, loadWaitingNotes, saveWaitingNote } from './waiting';
 import type { PackAddress, PackItem, PackOrder, PackOrderSummary, ShopCategory } from './types';
 import { mapLimit, shopBaseUrl, wooGet, wooGetAll, wooPost, wooPut } from './woo-api';
 
@@ -124,7 +125,8 @@ function place(placer: Placer, productId: number, categoryIds?: number[]) {
 }
 
 export async function listOpenOrders(): Promise<PackOrderSummary[]> {
-  const [orders, placer] = await Promise.all([
+  const [waiting, orders, placer] = await Promise.all([
+    loadWaitingNotes(),
     wooGetAll<WooOrder>('/orders', { status: PACK_STATUSES.join(','), orderby: 'date', order: 'asc', _fields: ORDER_FIELDS }),
     makePlacer(),
   ]);
@@ -157,6 +159,7 @@ export async function listOpenOrders(): Promise<PackOrderSummary[]> {
       itemCount: o.line_items.reduce((a, li) => a + li.quantity, 0),
       shippingMethod: o.shipping_lines?.[0]?.method_title || '',
       route,
+      waiting: waiting.get(o.id) ?? null,
     };
   });
 }
@@ -182,6 +185,11 @@ function warmDetails(ids: number[]) {
  * liefern und den Bestand im Hintergrund auffrischen. fresh = neu holen.
  */
 export async function getPackOrder(id: number, opts: { fresh?: boolean } = {}): Promise<PackOrder> {
+  const [order, waiting] = await Promise.all([getCachedPackOrder(id, opts), loadWaitingNote(id)]);
+  return { ...order, waiting };
+}
+
+async function getCachedPackOrder(id: number, opts: { fresh?: boolean }): Promise<PackOrder> {
   const hit = detailCache.get(id);
   if (hit && !opts.fresh) {
     if (Date.now() - hit.at > DETAIL_MAX_AGE_MS && !refreshing.has(id)) {
@@ -314,6 +322,7 @@ async function fetchPackOrder(id: number): Promise<{ data: PackOrder; modified: 
     shippingMethod: o.shipping_lines?.[0]?.method_title || '',
     items,
     adminUrl: `${shopBaseUrl()}/wp-admin/post.php?post=${o.id}&action=edit`,
+    waiting: null, // kommt aus der App-Datenbank, siehe getPackOrder
   };
   return { data, modified: o.date_modified };
 }
@@ -346,4 +355,12 @@ export async function updateOrderStatus(id: number, status: SettableStatus): Pro
   await wooPut(`/orders/${id}`, { status });
   g.__mghPackList = null; // Liste ist nach Status sortiert
   return getPackOrder(id, { fresh: true });
+}
+
+/** "Wartet auf ..." setzen oder (leer) entfernen; traegt es auch in die Liste im Speicher ein. */
+export async function setWaiting(id: number, text: string, by: string | null) {
+  const note = await saveWaitingNote(id, text, by);
+  const entry = g.__mghPackList?.data.find((o) => o.id === id);
+  if (entry) entry.waiting = note;
+  return note;
 }

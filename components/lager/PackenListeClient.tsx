@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ORDER_STATUS_LABEL, type PackOrderSummary } from '@/lib/shop/types';
-import StatusBadge from './StatusBadge';
+import { daysAgo, relativeDay } from '@/lib/shop/dates';
 import { packCache } from './packCache';
 import { readPicked } from './packState';
 
@@ -15,6 +15,22 @@ interface Props {
   onLoaded?: (orders: PackOrderSummary[]) => void;
   /** Erhoehen, um die Liste neu zu laden (z. B. nach einem Label). */
   refreshKey?: number;
+}
+
+const STATUS_ORDER = ['processing', 'on-hold', 'pending'];
+
+/** Nach Status gruppiert; innerhalb einer Gruppe stehen wartende Bestellungen hinten. */
+function sortForPacking(orders: PackOrderSummary[]) {
+  const rank = (st: string) => (STATUS_ORDER.includes(st) ? STATUS_ORDER.indexOf(st) : STATUS_ORDER.length);
+  return [...orders].sort((a, b) => rank(a.status) - rank(b.status) || Number(!!a.waiting) - Number(!!b.waiting));
+}
+
+/** Farbe des Bestelldatums: frisch gruen, nach einer Woche auffaellig. */
+function agePill(days: number) {
+  if (days <= 0) return 'bg-emerald-900/60 text-emerald-200';
+  if (days === 1) return 'bg-sky-900/60 text-sky-200';
+  if (days <= 7) return 'bg-slate-800 text-slate-200';
+  return 'bg-amber-900/60 text-amber-200';
 }
 
 function pickedCounts(orders: PackOrderSummary[]) {
@@ -69,6 +85,8 @@ export default function PackenListeClient({ selectedId, onSelect, onLoaded, refr
     if (orders) setPicked(pickedCounts(orders));
   }, [orders, selectedId]);
 
+  const shown = orders ? sortForPacking(orders) : null;
+
   return (
     <div className="pb-24 lg:pb-4">
       <div className="mb-2 flex items-center justify-between gap-2 px-1">
@@ -89,11 +107,11 @@ export default function PackenListeClient({ selectedId, onSelect, onLoaded, refr
       {orders && orders.length === 0 && <p className="p-6 text-center text-sm text-slate-400">Nichts zu packen.</p>}
 
       <ul className="flex flex-col gap-2">
-        {orders?.map((o, i) => {
-          const date = new Date(o.createdAt);
-          const header = i === 0 || orders[i - 1].status !== o.status;
-          const count = header ? orders.filter((x) => x.status === o.status).length : 0;
+        {shown?.map((o, i) => {
+          const header = i === 0 || shown[i - 1].status !== o.status;
+          const count = header ? shown.filter((x) => x.status === o.status).length : 0;
           const selected = selectedId === o.id;
+          const days = daysAgo(o.createdAt);
           return (
             <li key={o.id}>
               {header && (
@@ -110,31 +128,41 @@ export default function PackenListeClient({ selectedId, onSelect, onLoaded, refr
                   }
                 }}
                 aria-current={selected ? 'true' : undefined}
-                className={`flex flex-col gap-1.5 rounded-xl border p-3 active:bg-slate-800 ${
+                className={`flex flex-col gap-1 rounded-xl border p-3 active:bg-slate-800 ${
                   selected ? 'border-sky-500 bg-slate-800' : 'border-slate-800 bg-slate-900 hover:border-slate-700'
                 }`}
               >
-                <span className="flex items-baseline justify-between gap-2">
-                  <span className="truncate text-base font-semibold text-slate-100">{o.name || 'Ohne Namen'}</span>
-                  <span className="shrink-0 text-xs text-slate-400">#{o.number}</span>
+                <span className="flex items-start justify-between gap-2">
+                  <span className={`truncate text-base font-semibold ${o.waiting ? 'text-slate-300' : 'text-slate-50'}`}>
+                    {o.name || 'Ohne Namen'}
+                  </span>
+                  <span
+                    className={`shrink-0 rounded-md px-2 py-0.5 text-sm font-semibold ${agePill(days)}`}
+                    title={`bestellt am ${new Date(o.createdAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}`}
+                  >
+                    {relativeDay(o.createdAt)}
+                  </span>
                 </span>
                 <span className="truncate text-sm text-slate-400">
                   {o.city}
                   {o.country && o.country !== 'DE' ? ` (${o.country})` : ''} · {o.itemCount} {o.itemCount === 1 ? 'Teil' : 'Teile'}
                   {o.shippingMethod ? ` · ${o.shippingMethod}` : ''}
                 </span>
+                {o.waiting && (
+                  <span className="mt-0.5 rounded-lg bg-amber-300 px-2.5 py-1.5 text-sm text-amber-950">
+                    <span className="font-semibold">Wartet auf:</span> {o.waiting.text}
+                    <span className="text-amber-900"> · seit {relativeDay(o.waiting.since)}</span>
+                  </span>
+                )}
                 <span className="flex items-center justify-between gap-2 text-xs">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <StatusBadge status={o.status} />
-                    <span className="truncate text-slate-500">
-                      {date.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}
-                      {o.route.length > 0 && ` · ${o.route.join(' → ')}`}
-                    </span>
+                  <span className="truncate text-slate-500">
+                    #{o.number}
+                    {o.route.length > 0 && ` · ${o.route.join(' → ')}`}
                   </span>
                   {picked[o.id] > 0 ? (
-                    <span className="shrink-0 rounded-full bg-amber-300 px-2 py-0.5 font-semibold text-amber-950">angefangen</span>
+                    <span className="shrink-0 rounded-full bg-slate-700 px-2 py-0.5 font-semibold text-slate-100">angefangen</span>
                   ) : (
-                    !onSelect && <span className="shrink-0 font-semibold text-sky-400">Packen ›</span>
+                    !onSelect && !o.waiting && <span className="shrink-0 font-semibold text-sky-400">Packen ›</span>
                   )}
                 </span>
               </Link>

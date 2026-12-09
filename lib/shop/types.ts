@@ -43,6 +43,14 @@ export interface ShopCatalog {
 
 // ---- Packliste ----------------------------------------------------------------
 
+/** Worauf eine Bestellung wartet (nur in der App gespeichert). */
+export interface WaitingNote {
+  text: string;
+  /** Seit wann (ISO). */
+  since: string;
+  by: string | null;
+}
+
 export interface PackOrderSummary {
   id: number;
   number: string;
@@ -55,6 +63,7 @@ export interface PackOrderSummary {
   shippingMethod: string;
   /** Erste und letzte Station der Packliste, z. B. ["Links", "Turm (Mitte)"]. */
   route: string[];
+  waiting: WaitingNote | null;
 }
 
 export interface PackItem {
@@ -113,6 +122,7 @@ export interface PackOrder {
   customerNote: string;
   shippingMethod: string;
   items: PackItem[];
+  waiting: WaitingNote | null;
   adminUrl: string;
 }
 

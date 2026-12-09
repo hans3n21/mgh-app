@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { createLabel, getLabelPdf, getLabelState, isSnippetMissing } from '@/lib/shop/dhl';
-import { forgetPackOrder } from '@/lib/shop/orders';
+import { forgetPackOrder, setWaiting } from '@/lib/shop/orders';
 import { findLabelPrinter, printLabel } from '@/lib/shop/print';
 import type { LabelInfo } from '@/lib/shop/types';
 import { WooError } from '@/lib/shop/woo-api';
@@ -59,6 +59,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   } finally {
     forgetPackOrder(id);
   }
+
+  // Verschickt: "Wartet auf ..." hat sich erledigt.
+  if (state.label) await setWaiting(id, '', null).catch(() => null);
 
   let printed: string | null = null;
   let printError: string | null = null;

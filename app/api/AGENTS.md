@@ -9,7 +9,7 @@
 - **DB**: `import { prisma } from '@/lib/prisma'`
 - **Error-Format**: `{ error: string, details?: any }`
 
-## Alle Endpunkte (78 Routes)
+## Alle Endpunkte (79 Routes)
 
 ### Lokale Mail-Analyse (GLiNER-Dienst, services/mail-ai)
 | Route | Methods | Beschreibung |
@@ -43,6 +43,7 @@ Der frühere Laya-Pilot, die eingefrorenen Prüffälle mit Modellvergleich und d
 | `/api/shop/orders/[id]` | GET | Packliste einer Bestellung (`lib/shop/orders.ts`): Status, Lieferadresse, Kundennotiz, Positionen nach Laufweg sortiert, Bestand aus dem Shop (`reduced` = Shop hat schon abgezogen), Link ins Shop-Backend. Positionen mit `details` (Variantenmerkmale und freie Angaben aus den Metadaten der Bestellung). Aus dem Speicher, solange die Bestellung im Shop unverändert ist (älter als 10 Min.: Bestand wird im Hintergrund aufgefrischt); `?fresh=1` holt neu. |
 | `/api/shop/orders/[id]/address` | PUT | Lieferadresse der Shop-Bestellung korrigieren (Felder wie WooCommerce `shipping`), vermerkt es als interne Notiz; gibt die neue Packliste zurück. |
 | `/api/shop/orders/[id]/status` | PUT | Status der Shop-Bestellung setzen (`processing` oder `on-hold`), gibt die neue Packliste zurück. WooCommerce vermerkt den Wechsel und schickt die eingestellte Kundenmail. |
+| `/api/shop/orders/[id]/waiting` | PUT | „Wartet auf …“ einer Shop-Bestellung setzen (`{text}`, leer = entfernen). Nur in der App-Datenbank (`SystemSetting` `shop:wartet:<id>`), der Shop bleibt unverändert; wird beim Label-Erstellen automatisch entfernt. |
 | `/api/shop/orders/[id]/label` | GET, POST | DHL-Label über den Shop-Zusatz `scripts/shop/mgh-dhl-label.php` (`lib/shop/dhl.ts`). GET: Label-Stand, Paketarten, Vorgabe für Paketart und Gewicht, gefundener Label-Drucker; `available: false`, solange der Zusatz fehlt. POST `{product, weight, print}`: Label bei DHL erstellen (Plugin setzt die Bestellung auf „Abgeschlossen“, Versandmail) und auf dem Zebra drucken. |
 | `/api/shop/orders/[id]/label/print` | POST | Vorhandenes Label nochmal drucken (`lib/shop/print.ts`, `scripts/print-pdf.ps1`). |
 | `/api/shop/orders/[id]/label/pdf` | GET | Label als PDF. |
