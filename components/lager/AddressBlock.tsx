@@ -1,5 +1,7 @@
 'use client';
 
+import CountryBadge from './CountryBadge';
+import { isAbroad } from '@/lib/shop/country';
 import { useState } from 'react';
 import { suggestStreet } from '@/lib/shop/address';
 import type { PackAddress, PackOrder } from '@/lib/shop/types';
@@ -105,7 +107,10 @@ export default function AddressBlock({ order, onSaved }: Props) {
   const name = order.shipping.name || order.shipping.company || 'Ohne Namen';
   const body = (
     <>
-      <h1 className="text-2xl font-bold text-slate-50">{name}</h1>
+      <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xl font-bold text-slate-50">
+        {name}
+        {isAbroad(order.shipping.country) && <CountryBadge code={order.shipping.country} />}
+      </h1>
       <p className="mt-1 text-sm leading-relaxed text-slate-300">
         {order.shipping.company && order.shipping.name && (
           <>

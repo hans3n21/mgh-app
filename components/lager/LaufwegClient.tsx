@@ -131,6 +131,11 @@ export default function LaufwegClient() {
           {saveState === 'saving' ? 'Speichert …' : saveState === 'saved' ? 'Gespeichert' : saveState === 'error' ? 'Nicht gespeichert!' : ''}
         </span>
       </div>
+      {saveState === 'conflict' && (
+        <p role="alert" className="mb-3 rounded-xl border border-amber-700 bg-amber-950/40 p-3 text-sm text-amber-100">
+          Jemand anderes hat den Laufweg gerade geändert. Sein Stand ist jetzt geladen, deine letzte Änderung wurde nicht gespeichert. Bitte noch einmal machen.
+        </p>
+      )}
 
       <LagerPlan
         items={laufweg.items}

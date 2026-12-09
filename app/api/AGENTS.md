@@ -47,7 +47,7 @@ Der frühere Laya-Pilot, die eingefrorenen Prüffälle mit Modellvergleich und d
 | `/api/shop/orders/[id]/label` | GET, POST | DHL-Label über den Shop-Zusatz `scripts/shop/mgh-dhl-label.php` (`lib/shop/dhl.ts`). GET: Label-Stand, Paketarten, Vorgabe für Paketart und Gewicht, gefundener Label-Drucker; `available: false`, solange der Zusatz fehlt. POST `{product, weight, print}`: Label bei DHL erstellen (Plugin setzt die Bestellung auf „Abgeschlossen“, Versandmail) und auf dem Zebra drucken. |
 | `/api/shop/orders/[id]/label/print` | POST | Vorhandenes Label nochmal drucken (`lib/shop/print.ts`, `scripts/print-pdf.ps1`). |
 | `/api/shop/orders/[id]/label/pdf` | GET | Label als PDF. |
-| `/api/shop/laufweg` | GET, PUT, POST | Reihenfolge der Kategorien im Lager (Stationen, ausgelagerte Unterkategorien, „Liegt woanders“ je Produkt) in `SystemSetting` `shop:laufweg`. POST = PUT für `navigator.sendBeacon` beim Verlassen der Seite. |
+| `/api/shop/laufweg` | GET, PUT, POST | Reihenfolge der Kategorien im Lager (Stationen, ausgelagerte Unterkategorien, „Liegt woanders“ je Produkt) in `SystemSetting` `shop:laufweg`. POST = PUT für `navigator.sendBeacon` beim Verlassen der Seite. `?base=<updatedAt>` (leer = noch nie gespeichert): nur speichern, wenn seitdem niemand anderes gespeichert hat, sonst 409 `{error, current}`; ohne `base` wie früher. |
 
 ### Auth
 | Route | Methods | Beschreibung |

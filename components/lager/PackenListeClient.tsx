@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ORDER_STATUS_LABEL, type PackOrderSummary } from '@/lib/shop/types';
 import { daysAgo, relativeDay } from '@/lib/shop/dates';
+import { isAbroad } from '@/lib/shop/country';
+import CountryBadge from './CountryBadge';
 import { packCache } from './packCache';
 import { readPicked } from './packState';
 
@@ -178,8 +180,11 @@ export default function PackenListeClient({ selectedId, onSelect, onLoaded, refr
                 }`}
               >
                 <span className="flex items-start justify-between gap-2">
-                  <span className={`truncate text-base font-semibold ${o.waiting ? 'text-slate-300' : 'text-slate-50'}`}>
-                    {o.name || 'Ohne Namen'}
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className={`truncate text-base font-semibold ${o.waiting ? 'text-slate-300' : 'text-slate-50'}`}>
+                      {o.name || 'Ohne Namen'}
+                    </span>
+                    {isAbroad(o.country) && <CountryBadge code={o.country} />}
                   </span>
                   <span
                     className={`shrink-0 rounded-md px-2 py-0.5 text-sm font-semibold ${agePill(days)}`}
@@ -189,8 +194,7 @@ export default function PackenListeClient({ selectedId, onSelect, onLoaded, refr
                   </span>
                 </span>
                 <span className="truncate text-sm text-slate-400">
-                  {o.city}
-                  {o.country && o.country !== 'DE' ? ` (${o.country})` : ''} · {o.itemCount} {o.itemCount === 1 ? 'Teil' : 'Teile'}
+                  {o.city} · {o.itemCount} {o.itemCount === 1 ? 'Teil' : 'Teile'}
                   {o.shippingMethod ? ` · ${o.shippingMethod}` : ''}
                 </span>
                 {o.waiting && (
@@ -202,7 +206,7 @@ export default function PackenListeClient({ selectedId, onSelect, onLoaded, refr
                 <span className="flex items-center justify-between gap-2 text-xs">
                   <span className="truncate text-slate-500">
                     #{o.number}
-                    {o.route.length > 0 && ` · ${o.route.join(' → ')}`}
+                    {o.route.length > 0 && ` · ${o.route.join(', ')}`}
                   </span>
                   {picked[o.id] > 0 ? (
                     <span className="shrink-0 rounded-full bg-slate-700 px-2 py-0.5 font-semibold text-slate-100">angefangen</span>

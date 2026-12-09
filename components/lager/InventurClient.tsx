@@ -265,7 +265,7 @@ export default function InventurClient() {
                     setStock={setStock}
                     stations={stations}
                     override={laufweg.products[String(p.id)] || null}
-                    setOverride={(sid) => updateLaufweg((lw) => setProductStation(lw, p.id, sid))}
+                    setOverride={(sid) => updateLaufweg((lw) => setProductStation(lw, p.id, sid), { rebase: true })}
                   />
                 )}
               </div>

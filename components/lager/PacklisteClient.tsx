@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { PackItem, PackOrder } from '@/lib/shop/types';
-import { setProductStation, type Laufweg, type StationItem } from '@/lib/shop/laufweg';
+import { IGNORE_STATION_ID, setProductStation, type Laufweg, type StationItem } from '@/lib/shop/laufweg';
 import AddressBlock from './AddressBlock';
 import LabelPanel from './LabelPanel';
 import StatusControl from './StatusControl';
@@ -104,12 +104,18 @@ export default function PacklisteClient({ orderId, embedded = false, onChanged }
 
   const moveProduct = async (productId: number, stationId: string | null) => {
     setPlacing(null);
-    const lw: Laufweg = await fetch('/api/shop/laufweg', { cache: 'no-store' }).then((r) => r.json());
-    await fetch('/api/shop/laufweg', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(setProductStation(lw, productId, stationId)),
-    });
+    // Frischen Stand holen und nur speichern, wenn niemand dazwischen gespeichert hat
+    // (sonst mit dem neuen Stand noch einmal): die Sortierung anderer bleibt erhalten.
+    let lw: Laufweg = await fetch('/api/shop/laufweg', { cache: 'no-store' }).then((r) => r.json());
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const r = await fetch(`/api/shop/laufweg?base=${encodeURIComponent(lw.updatedAt ?? '')}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(setProductStation(lw, productId, stationId)),
+      });
+      if (r.status !== 409) break;
+      lw = ((await r.json()) as { current: Laufweg }).current;
+    }
     load(true);
   };
 
@@ -250,6 +256,13 @@ export default function PacklisteClient({ orderId, embedded = false, onChanged }
                     <span className="truncate text-xs text-slate-400">
                       {item.sku || 'ohne Art.-Nr.'}
                       {item.categoryName && ` · ${item.categoryName}`}
+                    </span>
+                    <span
+                      className={`mt-0.5 w-fit rounded px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
+                        item.stationId && item.stationId !== IGNORE_STATION_ID ? 'bg-amber-300/15 text-amber-300' : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      Ort: {item.stationName}
                     </span>
                     {(item.details || [])
                       .filter((d) => !d.highlight)

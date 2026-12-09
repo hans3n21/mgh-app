@@ -61,7 +61,7 @@ export interface PackOrderSummary {
   country: string;
   itemCount: number; // Summe der Stueckzahlen
   shippingMethod: string;
-  /** Erste und letzte Station der Packliste, z. B. ["Links", "Turm (Mitte)"]. */
+  /** Alle Orte der Teile in Laufweg-Reihenfolge, z. B. ["Links", "Hinten", "Noch nicht einsortiert"]. */
   route: string[];
   waiting: WaitingNote | null;
 }

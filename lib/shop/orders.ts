@@ -11,6 +11,7 @@
 import { decodeEntities, getCatalog } from './catalog';
 import { placeCategories, placeProduct, type Laufweg } from './laufweg';
 import { loadLaufweg } from './laufweg-store';
+import { countryName, isAbroad } from './country';
 import { loadWaitingNote, loadWaitingNotes, saveWaitingNote } from './waiting';
 import type { PackAddress, PackItem, PackOrder, PackOrderSummary, ShopCategory } from './types';
 import { mapLimit, shopBaseUrl, wooGet, wooGetAll, wooPost, wooPut } from './woo-api';
@@ -101,7 +102,6 @@ function personName(a: WooAddress) {
   return [a.first_name, a.last_name].filter(Boolean).join(' ').trim();
 }
 
-const COUNTRY: Record<string, string> = { DE: 'Deutschland', AT: 'Österreich', CH: 'Schweiz', NL: 'Niederlande', BE: 'Belgien', FR: 'Frankreich', IT: 'Italien', ES: 'Spanien', GB: 'Großbritannien', US: 'USA', DK: 'Dänemark', SE: 'Schweden', PL: 'Polen', CZ: 'Tschechien', LU: 'Luxemburg' };
 
 interface Placer {
   laufweg: Laufweg;
@@ -147,9 +147,8 @@ export async function listOpenOrders(): Promise<PackOrderSummary[]> {
       .filter((li) => li.product_id)
       .map((li) => place(placer, li.product_id))
       .sort((a, b) => a.rank - b.rank);
-    const route = placements.length
-      ? Array.from(new Set([placements[0].stationName, placements[placements.length - 1].stationName]))
-      : [];
+    // Alle Orte der Bestellung in Laufweg-Reihenfolge (nicht nur erster und letzter).
+    const route = Array.from(new Set(placements.map((p) => p.stationName)));
     return {
       id: o.id,
       number: o.number,
@@ -300,7 +299,7 @@ async function fetchPackOrder(id: number): Promise<{ data: PackOrder; modified: 
     addr.address_1,
     addr.address_2,
     [addr.postcode, addr.city].filter(Boolean).join(' '),
-    addr.country && addr.country !== 'DE' ? COUNTRY[addr.country] || addr.country : '',
+    isAbroad(addr.country) ? countryName(addr.country) : '',
   ].filter(Boolean);
 
   const data: PackOrder = {
