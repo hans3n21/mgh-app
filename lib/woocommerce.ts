@@ -36,13 +36,10 @@ function basicAuthHeader(): string {
   return `Basic ${token}`;
 }
 
-export async function createWooOrderForInternal(orderId: string, options: CreateWooOptions = {}): Promise<{ wooOrderId: string }> {
-  const base = sanitizeEnv(process.env.WC_BASE_URL);
-  const key = sanitizeEnv(process.env.WC_CONSUMER_KEY);
-  const secret = sanitizeEnv(process.env.WC_CONSUMER_SECRET);
-  if (!base) throw new Error('WC_BASE_URL fehlt');
-  if (!key || !secret) throw new Error('WC_CONSUMER_KEY/SECRET fehlen');
-
+// Baut den Inhalt einer Shop-Bestellung aus dem aktuellen Auftragsstand.
+// Anlegen und Aktualisieren nutzen denselben Aufbau, damit eine aktualisierte
+// Bestellung genau so aussieht wie eine frisch angelegte.
+async function buildWooPayload(orderId: string, options: CreateWooOptions) {
   const orderRaw = await prisma.order.findUnique({
     where: { id: orderId },
     include: { customer: true, specs: true, items: true },
@@ -198,6 +195,9 @@ export async function createWooOrderForInternal(orderId: string, options: Create
     },
     meta_data: [
       { key: 'internal_order_id', value: order.id },
+      // Hauptbestellung oder Extrakosten: nur die Hauptbestellung wird beim
+      // Aktualisieren ueberschrieben bzw. nach einem Fehler wiedergefunden.
+      { key: 'mgh_order_kind', value: options.customLabel ? 'extra' : 'main' },
       { key: '_wc_order_attribution_source_type', value: 'utm' },
       { key: '_wc_order_attribution_utm_source', value: 'MGH-App' },
       { key: '_wc_order_attribution_utm_medium', value: 'internal-app' },
@@ -206,7 +206,6 @@ export async function createWooOrderForInternal(orderId: string, options: Create
     ],
   };
 
-  const endpoint = `${base.replace(/\/$/, '')}/wp-json/wc/v3/orders`;
   const productIdEnv = sanitizeEnv(process.env.WC_PRODUCT_ID_WORKORDER);
 
   // Baue Positionsdaten: bevorzugt line_items mit Produkt, sonst fee_lines.
@@ -269,36 +268,210 @@ export async function createWooOrderForInternal(orderId: string, options: Create
     }];
   }
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      Authorization: basicAuthHeader(),
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(bodyPayload),
-  });
-
-  if (!res.ok) {
-    const t1 = await res.text();
-    // Fallback: Auth via Query-Params (manche Hosts blocken Authorization-Header)
-    const url = new URL(endpoint);
-    url.searchParams.set('consumer_key', key);
-    url.searchParams.set('consumer_secret', secret);
-    const res2 = await fetch(url.toString(), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(bodyPayload),
-    });
-    if (!res2.ok) {
-      const t2 = await res2.text();
-      throw new Error(`WooCommerce Order failed: primary ${res.status} ${t1} | fallback ${res2.status} ${t2}`);
-    }
-    const data2 = await res2.json();
-    return { wooOrderId: String(data2.id) };
-  }
-
-  const data = await res.json();
-  return { wooOrderId: String(data.id) };
+  return { body: bodyPayload, grossTotalCents };
 }
 
+function wooBase(): string {
+  const base = sanitizeEnv(process.env.WC_BASE_URL);
+  if (!base) throw new Error('WC_BASE_URL fehlt');
+  return `${base.replace(/\/$/, '')}/wp-json/wc/v3`;
+}
 
+// Anfrage an die Shop-API. Nur wenn der Shop die Anmeldung per Header
+// ABLEHNT (401/403), wird dieselbe Anfrage mit der Anmeldung in der Adresse
+// wiederholt -- dann hat der Shop nachweislich nichts angelegt.
+// Frueher wurde bei JEDEM Fehler ein zweites Mal angelegt. Hatte der Shop die
+// Bestellung schon gespeichert und erst danach gestockt (Bestell-Mail,
+// Zeitueberschreitung beim Hoster), entstand so eine zweite Bestellung
+// (ORD-2026-084: Shop #31325 und #31326 am 08.12.2026).
+async function wooRequest(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<Response> {
+  const key = sanitizeEnv(process.env.WC_CONSUMER_KEY);
+  const secret = sanitizeEnv(process.env.WC_CONSUMER_SECRET);
+  if (!key || !secret) throw new Error('WC_CONSUMER_KEY/SECRET fehlen');
+  const url = `${wooBase()}${path}`;
+  const init: RequestInit = {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  };
+
+  const res = await fetch(url, { ...init, headers: { ...init.headers, Authorization: basicAuthHeader() } });
+  if (res.status !== 401 && res.status !== 403) return res;
+
+  const fallbackUrl = new URL(url);
+  fallbackUrl.searchParams.set('consumer_key', key);
+  fallbackUrl.searchParams.set('consumer_secret', secret);
+  return fetch(fallbackUrl.toString(), init);
+}
+
+async function failText(res: Response): Promise<string> {
+  const t = await res.text().catch(() => '');
+  return `${res.status} ${t.slice(0, 500)}`;
+}
+
+type WooMeta = { key: string; value: unknown };
+type WooItem = { id: number; name?: string };
+export interface WooOrderSnapshot {
+  id: number;
+  status: string;
+  total: string;
+  date_created: string;
+  created_via?: string;
+  meta_data?: WooMeta[];
+  line_items?: WooItem[];
+  fee_lines?: WooItem[];
+  shipping_lines?: WooItem[];
+}
+
+/** Bestellung aus dem Shop lesen; null, wenn es sie nicht (mehr) gibt. */
+export async function getWooOrder(wooOrderId: string): Promise<WooOrderSnapshot | null> {
+  const res = await wooRequest('GET', `/orders/${encodeURIComponent(wooOrderId)}`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Shop-Bestellung #${wooOrderId} nicht lesbar: ${await failText(res)}`);
+  return res.json();
+}
+
+// Noch nicht bezahlt: darf mit dem aktuellen Auftragsstand ueberschrieben
+// werden. "on-hold" = Kunde hat Ueberweisung gewaehlt, Geld noch nicht da.
+export const WOO_UPDATABLE_STATUSES = ['pending', 'failed', 'on-hold'];
+// Erledigt ohne Zahlung: eine neue Bestellung ist dann kein Duplikat.
+export const WOO_CLOSED_STATUSES = ['cancelled', 'refunded', 'trash'];
+
+function isMainOrderFor(o: WooOrderSnapshot, orderId: string): boolean {
+  const meta = (k: string) => o.meta_data?.find((m) => m.key === k)?.value;
+  if (meta('internal_order_id') !== orderId) return false;
+  const kind = meta('mgh_order_kind');
+  if (kind) return kind === 'main';
+  // Bestellungen vor 12/2026 tragen die Art noch nicht: Extrakosten erkennt
+  // man dort am Namen.
+  const name = o.line_items?.[0]?.name || o.fee_lines?.[0]?.name || '';
+  return !name.includes(' · Extra: ');
+}
+
+// Nach einem Fehler beim Anlegen nachsehen, ob der Shop die Bestellung nicht
+// doch gespeichert hat -- sonst legt der naechste Klick eine zweite an.
+async function findRecentMainOrder(orderId: string, since: Date, excludeId?: string): Promise<WooOrderSnapshot | null> {
+  // Puffer fuer abweichende Uhren zwischen Werkstattrechner und Shop-Server.
+  const after = new Date(since.getTime() - 10 * 60_000).toISOString().slice(0, 19);
+  const res = await wooRequest('GET', `/orders?after=${encodeURIComponent(after)}&per_page=50&orderby=date&order=desc`);
+  if (!res.ok) return null;
+  const list: WooOrderSnapshot[] = await res.json();
+  return list.find((o) =>
+    o.created_via === 'MGH-App' &&
+    String(o.id) !== excludeId &&
+    !WOO_CLOSED_STATUSES.includes(o.status) &&
+    isMainOrderFor(o, orderId),
+  ) ?? null;
+}
+
+export async function createWooOrderForInternal(
+  orderId: string,
+  options: CreateWooOptions = {},
+  // Die stornierte Bestellung, die gerade ersetzt wird, ist kein Fund.
+  replacesWooOrderId?: string,
+): Promise<{ wooOrderId: string; recovered?: boolean }> {
+  const { body } = await buildWooPayload(orderId, options);
+  const startedAt = new Date();
+
+  let failure: string;
+  try {
+    const res = await wooRequest('POST', '/orders', body);
+    if (res.ok) {
+      const data = await res.json();
+      return { wooOrderId: String(data.id) };
+    }
+    failure = await failText(res);
+  } catch (e) {
+    failure = e instanceof Error ? e.message : String(e);
+  }
+
+  // Extrakosten duerfen mehrfach existieren -- dort gibt es nichts
+  // wiederzufinden, was eindeutig zu diesem Klick gehoert.
+  if (!options.customLabel) {
+    const found = await findRecentMainOrder(orderId, startedAt, replacesWooOrderId).catch(() => null);
+    if (found) return { wooOrderId: String(found.id), recovered: true };
+  }
+  throw new Error(`WooCommerce Order failed: ${failure}`);
+}
+
+/**
+ * Bestehende Shop-Bestellung mit dem aktuellen Auftragsstand ueberschreiben:
+ * Betrag, Bezeichnung, Hinweise, Adresse, Versand, Zahlart. Nummer und
+ * Bezahl-Link bleiben gleich. Der Aufrufer prueft vorher den Status.
+ */
+export async function updateWooOrderForInternal(
+  orderId: string,
+  existing: WooOrderSnapshot,
+  options: CreateWooOptions = {},
+): Promise<{ wooOrderId: string; total: string }> {
+  const { body } = await buildWooPayload(orderId, options);
+
+  // Beim Anlegen gesetzte Felder, die beim Aktualisieren nichts aendern sollen.
+  delete body.created_via;
+  delete body.set_paid;
+  delete body.status;
+  body.meta_data = (body.meta_data as WooMeta[]).filter((m) => !m.key.startsWith('_wc_order_attribution'));
+
+  // Positionen: die bestehende Position mit ihrer ID ueberschreiben, alle
+  // uebrigen entfernen. Ohne ID haengt WooCommerce eine ZUSAETZLICHE Position
+  // an. Entfernen geht ueber quantity 0 (Produkt), name null (Gebuehr) bzw.
+  // method_id null (Versand).
+  // product_id beim Ueberschreiben weglassen: das Produkt bleibt dasselbe.
+  const oldLines = existing.line_items ?? [];
+  const oldFees = existing.fee_lines ?? [];
+  const oldShipping = existing.shipping_lines ?? [];
+
+  const newLine = body.line_items?.[0];
+  const newFee = body.fee_lines?.[0];
+  const newShipping = body.shipping_lines?.[0];
+
+  const lineItems: any[] = [];
+  if (newLine) {
+    if (oldLines[0]) {
+      const rest = { ...newLine };
+      delete rest.product_id;
+      lineItems.push({ id: oldLines[0].id, ...rest });
+      oldLines.slice(1).forEach((l) => lineItems.push({ id: l.id, quantity: 0 }));
+    } else {
+      lineItems.push(newLine);
+    }
+  } else {
+    oldLines.forEach((l) => lineItems.push({ id: l.id, quantity: 0 }));
+  }
+
+  const feeLines: any[] = [];
+  if (newFee) {
+    if (oldFees[0]) {
+      feeLines.push({ id: oldFees[0].id, ...newFee });
+      oldFees.slice(1).forEach((f) => feeLines.push({ id: f.id, name: null }));
+    } else {
+      feeLines.push(newFee);
+    }
+  } else {
+    oldFees.forEach((f) => feeLines.push({ id: f.id, name: null }));
+  }
+
+  const shippingLines: any[] = [];
+  if (newShipping) {
+    if (oldShipping[0]) {
+      shippingLines.push({ id: oldShipping[0].id, ...newShipping });
+      oldShipping.slice(1).forEach((s) => shippingLines.push({ id: s.id, method_id: null }));
+    } else {
+      shippingLines.push(newShipping);
+    }
+  } else {
+    oldShipping.forEach((s) => shippingLines.push({ id: s.id, method_id: null }));
+  }
+
+  delete body.line_items;
+  delete body.fee_lines;
+  delete body.shipping_lines;
+  if (lineItems.length) body.line_items = lineItems;
+  if (feeLines.length) body.fee_lines = feeLines;
+  if (shippingLines.length) body.shipping_lines = shippingLines;
+
+  const res = await wooRequest('PUT', `/orders/${existing.id}`, body);
+  if (!res.ok) throw new Error(`Shop-Bestellung #${existing.id} nicht aktualisiert: ${await failText(res)}`);
+  const data = await res.json();
+  return { wooOrderId: String(data.id), total: String(data.total ?? '') };
+}
