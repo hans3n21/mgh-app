@@ -157,6 +157,8 @@ Der frühere Laya-Pilot, die eingefrorenen Prüffälle mit Modellvergleich und d
 | `/api/admin/backup` | GET, POST | Backup erstellen/auflisten |
 | `/api/admin/backup/auto` | POST | Automatisches tägliches Backup |
 | `/api/admin/restore` | POST | Datenbank aus Backup wiederherstellen |
+| `/api/admin/update` | GET, POST | Nur admin/admin_no_feedback, nur Hauptrechner (`APP_SELF_UPDATE=1` in `.env` und Produktionsstart; sonst GET `{ enabled: false, reason }`, POST 403). GET: installierter Commit, Branch, geänderte Dateien, ob ein Update läuft, letzter Lauf aus `.update/status.json` und Log-Ende. POST: prüft erneut (Branch main, nichts uncommittet, Fast-Forward, kein laufendes Update) und startet `scripts/app-update.ps1 -Mode Button` über WMI als eigenständigen Prozess; antwortet 202 mit `runId`. Das Skript beendet die App, aktualisiert, baut, migriert erst nach erfolgreichem Build, rollt bei Fehlern zurück und startet die App neu |
+| `/api/admin/update/check` | POST | Nur admin, nur Hauptrechner. `git fetch origin main` und Liste der neuen Commits (`HEAD..origin/main`) samt `canFastForward`; ändert nichts am Arbeitsordner |
 
 ## Request/Response-Pattern
 ```typescript
