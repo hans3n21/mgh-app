@@ -9,7 +9,7 @@
 - **DB**: `import { prisma } from '@/lib/prisma'`
 - **Error-Format**: `{ error: string, details?: any }`
 
-## Alle Endpunkte (68 Routes)
+## Alle Endpunkte (71 Routes)
 
 ### Lokale Mail-Analyse (GLiNER-Dienst, services/mail-ai)
 | Route | Methods | Beschreibung |
@@ -33,6 +33,13 @@ Einrichtung je Rechner über `update.bat` → `services/mail-ai/Install-LocalAi.
 | `/api/admin/ai-training` | GET, POST | Nur admin/admin_no_feedback. GET: Einstellung des lokalen Sprachmodells (Ollama). POST: `config` (speichern), `models` (lokal installierte GGUF-Modelle, Cloud-Modelle ausgeblendet). |
 
 Der frühere Laya-Pilot, die eingefrorenen Prüffälle mit Modellvergleich und der JSONL-Export wurden am 29.09.2026 entfernt; die Tabellen `AiTrainingCase`/`AiTrainingResult` bestehen noch (leer). Modellvergleiche laufen über `scripts/bench-mail-ai.ts` bzw. den KI-Harness.
+
+### Lager (Shop-Katalog, Inventur, Laufweg)
+| Route | Methods | Beschreibung |
+|---|---|---|
+| `/api/shop/catalog` | GET | Produkte, Varianten und Kategorien des WooCommerce-Shops aus dem Zwischenspeicher im Server (`lib/shop/catalog.ts`, Kopie in `%TEMP%/mgh-app-shop-catalog.json`). Älter als 15 Min → Auffrischen im Hintergrund; `?refresh=1` wartet auf einen frischen Abgleich (~2–3 Min). Keine Kundendaten. |
+| `/api/shop/stock` | POST | `{ updates: [{ id, parentId, stock }] }` (max. 100): schreibt Bestände per Batch in den Shop, schaltet dabei `manage_stock` ein; `parentId` = Hauptprodukt bei Varianten. |
+| `/api/shop/laufweg` | GET, PUT, POST | Reihenfolge der Kategorien im Lager (Stationen, ausgelagerte Unterkategorien, „Liegt woanders“ je Produkt) in `SystemSetting` `shop:laufweg`. POST = PUT für `navigator.sendBeacon` beim Verlassen der Seite. |
 
 ### Auth
 | Route | Methods | Beschreibung |

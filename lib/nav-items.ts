@@ -16,6 +16,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/app', label: 'Dashboard', icon: '🏠' },
   { href: '/app/posteingang', label: 'Posteingang', icon: '📬' },
   { href: '/app/orders', label: 'Aufträge', icon: '📋' },
+  { href: '/app/lager', label: 'Lager', icon: '🗄️' },
   { href: '/app/customers', label: 'Kunden', icon: '👥' },
   { href: '/app/label-generator', label: 'Labelgenerator', shortLabel: 'Labels', icon: '🏷️' },
   { href: '/app/prices', label: 'Preise', icon: '💰' },

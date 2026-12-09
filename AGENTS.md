@@ -54,6 +54,11 @@
 - Client-seitige Bildkomprimierung vor Upload
 - Update-Nachrichten an Kunden (Template konfigurierbar)
 
+### Lager (Inventur und Laufweg)
+- `/app/lager`: Inventur am Handy – alle Shop-Produkte mit Varianten, Suche nach Art.-Nr. (PUZ, HW, AP …) oder Name, Bestand ändern und gesammelt in den Shop schreiben
+- `/app/lager/laufweg`: Kategorien in Laufrichtung sortieren (Stationen, z. B. U links/hinten/rechts + Turm), Unterkategorien oder einzelne Teile woanders ablegen; Packlisten folgen später dieser Reihenfolge
+- Logik: `lib/shop/laufweg.ts` (rein, getestet), Katalog-Zwischenspeicher `lib/shop/catalog.ts`, Laufweg in `SystemSetting` `shop:laufweg`
+
 ### Aufgaben-Delegation (OrderTask)
 - Aufgaben an Kollegen delegieren, optional mit Anhängen
 - Status: open / done
