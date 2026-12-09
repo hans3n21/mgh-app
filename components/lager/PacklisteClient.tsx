@@ -4,15 +4,28 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { PackItem, PackOrder } from '@/lib/shop/types';
 import { setProductStation, type Laufweg, type StationItem } from '@/lib/shop/laufweg';
+import AddressBlock from './AddressBlock';
+import LabelPanel from './LabelPanel';
+import StatusBadge from './StatusBadge';
 import StockStepper from './StockStepper';
 import Thumb from './Thumb';
+import { packCache } from './packCache';
 import { readPicked, writePicked } from './packState';
 import { saveStock } from './useShopData';
 
 type SaveMark = 'saving' | 'saved' | 'error';
 
-export default function PacklisteClient({ orderId }: { orderId: number }) {
-  const [order, setOrder] = useState<PackOrder | null>(null);
+interface Props {
+  orderId: number;
+  /** In der rechten Spalte am Desktop: ohne Zurueck-Link, Fusszeile klebt an der Spalte. */
+  embedded?: boolean;
+  /** Bestellung hat sich im Shop geaendert (Label erstellt). */
+  onChanged?: () => void;
+}
+
+export default function PacklisteClient({ orderId, embedded = false, onChanged }: Props) {
+  const [order, setOrder] = useState<PackOrder | null>(() => packCache.orders.get(orderId) ?? null);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Record<number, boolean>>({});
   const [stock, setStock] = useState<Record<number, number>>({}); // lineId -> geaenderter Bestand
@@ -21,17 +34,26 @@ export default function PacklisteClient({ orderId }: { orderId: number }) {
   const [placing, setPlacing] = useState<number | null>(null);
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const r = await fetch(`/api/shop/orders/${orderId}`, { cache: 'no-store' });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || 'Bestellung nicht gefunden');
-      setOrder(data);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, [orderId]);
+  const load = useCallback(
+    async (fresh = false) => {
+      setError(null);
+      setLoading(true);
+      try {
+        const r = await fetch(`/api/shop/orders/${orderId}${fresh ? '?fresh=1' : ''}`, { cache: 'no-store' });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Bestellung nicht gefunden');
+        packCache.orders.set(orderId, data);
+        setOrder(data);
+        setStock({});
+        setMarks({});
+      } catch (e) {
+        setError((e as Error).message);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [orderId],
+  );
 
   useEffect(() => {
     setPicked(readPicked(orderId));
@@ -86,13 +108,17 @@ export default function PacklisteClient({ orderId }: { orderId: number }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(setProductStation(lw, productId, stationId)),
     });
-    load();
+    load(true);
   };
 
   if (error && !order) {
     return (
       <div className="flex flex-col gap-3">
-        <Link href="/app/lager" className="min-h-10 text-sm text-slate-400">‹ Bestellungen</Link>
+        {!embedded && (
+          <Link href="/app/lager" className="min-h-10 text-sm text-slate-400">
+            ‹ Bestellungen
+          </Link>
+        )}
         <p className="rounded-xl border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">{error}</p>
       </div>
     );
@@ -101,32 +127,44 @@ export default function PacklisteClient({ orderId }: { orderId: number }) {
 
   const total = order.items.length;
   const done = order.items.filter((i) => picked[i.lineId]).length;
-  const allDone = total > 0 && done === total;
 
   return (
-    <div className="pb-48">
-      <div className="-mx-3 mb-3 bg-slate-900 px-4 pb-4 pt-2 sm:mx-0 sm:rounded-2xl">
-        <Link href="/app/lager" className="inline-flex min-h-10 items-center text-sm text-slate-400">
-          ‹ Bestellungen
-        </Link>
-        <h1 className="text-2xl font-bold text-slate-50">{order.shipping.name || order.shipping.company || 'Ohne Namen'}</h1>
-        <p className="mt-1 text-sm leading-relaxed text-slate-300">
-          {order.shipping.company && order.shipping.name && (
-            <>
-              {order.shipping.company}
-              <br />
-            </>
+    <div className={embedded ? 'pt-3' : 'pb-56'}>
+      <div className={`mb-3 bg-slate-900 px-4 pb-4 pt-2 ${embedded ? 'rounded-2xl' : '-mx-3 sm:mx-0 sm:rounded-2xl'}`}>
+        <div className="flex min-h-10 items-center justify-between gap-2">
+          {embedded ? (
+            <span />
+          ) : (
+            <Link href="/app/lager" className="inline-flex min-h-10 items-center text-sm text-slate-400">
+              ‹ Bestellungen
+            </Link>
           )}
-          {order.shipping.lines.map((l, i) => (
-            <span key={i}>
-              {l}
-              <br />
-            </span>
-          ))}
-        </p>
-        <p className="mt-1 text-xs text-slate-500">
-          #{order.number}
-          {order.shippingMethod && ` · ${order.shippingMethod}`}
+          <button
+            type="button"
+            onClick={() => load(true)}
+            disabled={loading}
+            className="min-h-9 rounded px-1 text-xs text-slate-500 disabled:text-slate-600"
+            title="Bestellung und Bestand neu aus dem Shop holen"
+          >
+            {loading
+              ? 'lädt …'
+              : `Stand ${new Date(order.loadedAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · neu laden`}
+          </button>
+        </div>
+        <AddressBlock
+          order={order}
+          onSaved={(fresh) => {
+            packCache.orders.set(orderId, fresh);
+            setOrder(fresh);
+            onChanged?.();
+          }}
+        />
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+          <StatusBadge status={order.status} />
+          <span>
+            #{order.number}
+            {order.shippingMethod && ` · ${order.shippingMethod}`}
+          </span>
         </p>
         {order.customerNote && (
           <p className="mt-3 rounded-lg bg-amber-300 px-3 py-2 text-sm font-medium text-amber-950">
@@ -159,14 +197,16 @@ export default function PacklisteClient({ orderId }: { orderId: number }) {
                   isPicked ? 'border-emerald-900 bg-emerald-950/40' : 'border-slate-800 bg-slate-900'
                 }`}
               >
+                <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => toggle(item.lineId)}
                   aria-pressed={isPicked}
-                  className="flex w-full items-center gap-3 text-left"
+                  aria-label={`${item.name} abhaken`}
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center`}
                 >
                   <span
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2 ${
+                    className={`flex h-8 w-8 items-center justify-center rounded-lg border-2 ${
                       isPicked ? 'border-emerald-500 bg-emerald-600' : 'border-slate-500 bg-slate-950'
                     }`}
                     aria-hidden="true"
@@ -177,7 +217,14 @@ export default function PacklisteClient({ orderId }: { orderId: number }) {
                       </svg>
                     )}
                   </span>
-                  <Thumb src={item.image} size={52} />
+                </button>
+                <Thumb src={item.image} size={52} zoom={{ title: item.name, subtitle: [item.sku, item.categoryName].filter(Boolean).join(' · ') }} />
+                <button
+                  type="button"
+                  onClick={() => toggle(item.lineId)}
+                  tabIndex={-1}
+                  className="flex min-w-0 flex-1 items-center text-left"
+                >
                   <span className={`flex min-w-0 flex-1 flex-col ${isPicked ? 'opacity-60' : ''}`}>
                     <span className={`text-[15px] font-semibold leading-snug text-slate-100 ${isPicked ? 'line-through' : ''}`}>
                       <span className={item.quantity > 1 ? 'mr-1 rounded bg-amber-300 px-1.5 text-amber-950' : 'mr-1'}>
@@ -191,6 +238,7 @@ export default function PacklisteClient({ orderId }: { orderId: number }) {
                     </span>
                   </span>
                 </button>
+                </div>
 
                 {item.stockTarget && (
                   <div className="mt-2 flex items-center gap-2 border-t border-slate-800 pt-2">
@@ -256,18 +304,19 @@ export default function PacklisteClient({ orderId }: { orderId: number }) {
         </button>
       )}
 
-      <div className="fixed inset-x-0 bottom-[84px] z-40 px-3 lg:bottom-4">
-        <div className="mx-auto max-w-2xl rounded-2xl border border-slate-700 bg-slate-900 p-2 shadow-xl">
-          <a
-            href={order.adminUrl}
-            target="_blank"
-            rel="noreferrer"
-            className={`flex min-h-12 items-center justify-center rounded-xl text-base font-semibold ${
-              allDone ? 'bg-sky-600 text-white' : 'bg-slate-800 text-slate-300'
-            }`}
-          >
-            {allDone ? 'Alles drin – Label im Shop erstellen' : `Noch ${total - done} – Bestellung im Shop öffnen`}
-          </a>
+      <div className={embedded ? 'sticky bottom-0 z-10 -mx-3 mt-3 bg-slate-950 px-3 pb-3 pt-2' : 'fixed inset-x-0 bottom-[84px] z-40 px-3 lg:bottom-4'}>
+        <div className={`mx-auto max-w-2xl rounded-2xl border border-slate-700 bg-slate-900 p-2 ${embedded ? '' : 'shadow-xl'}`}>
+          <LabelPanel
+            key={order.id}
+            orderId={order.id}
+            orderStatus={order.status}
+            openCount={total - done}
+            adminUrl={order.adminUrl}
+            onCreated={() => {
+              load(true);
+              onChanged?.();
+            }}
+          />
         </div>
       </div>
     </div>

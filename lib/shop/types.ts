@@ -46,6 +46,7 @@ export interface ShopCatalog {
 export interface PackOrderSummary {
   id: number;
   number: string;
+  status: string;
   createdAt: string;
   name: string;
   city: string;
@@ -76,19 +77,70 @@ export interface PackItem {
   rank: number;
 }
 
+/** Lieferadresse in den Feldern von WooCommerce. */
+export interface PackAddress {
+  first_name: string;
+  last_name: string;
+  company: string;
+  address_1: string;
+  address_2: string;
+  postcode: string;
+  city: string;
+  country: string;
+}
+
 export interface PackOrder {
   id: number;
   number: string;
   status: string;
   createdAt: string;
+  /** Wann die Packliste aus dem Shop geholt wurde. */
+  loadedAt: string;
   shipping: {
     name: string;
     company: string;
     lines: string[]; // Strasse, Zusatz, PLZ Ort, Land
     country: string;
   };
+  /** Dieselbe Adresse zum Bearbeiten. */
+  address: PackAddress;
   customerNote: string;
   shippingMethod: string;
   items: PackItem[];
   adminUrl: string;
 }
+
+// ---- DHL-Label (Shop-Zusatz wc-mgh/v1) ------------------------------------------
+
+export interface LabelState {
+  orderStatus: string;
+  domestic: boolean;
+  country: string;
+  products: { id: string; name: string }[];
+  /** Vorgabe: zuletzt gewaehlte oder Standard-Paketart des Plugins. */
+  product: string;
+  /** Vorgabe: gespeichertes oder vom Plugin berechnetes Gewicht (in weightUnit). */
+  weight: number;
+  weightUnit: string;
+  label: { tracking: string; hasPdf: boolean } | null;
+}
+
+export interface LabelInfo extends Partial<LabelState> {
+  /** false: Shop-Zusatz ist nicht eingebaut. */
+  available: boolean;
+  /** Gefundener Label-Drucker am Hauptrechner, sonst null. */
+  printer: string | null;
+  error?: string;
+}
+
+// ---- Bestellstatus -------------------------------------------------------------
+
+export const ORDER_STATUS_LABEL: Record<string, string> = {
+  processing: 'In Bearbeitung',
+  'on-hold': 'In Wartestellung',
+  pending: 'Zahlung ausstehend',
+  completed: 'Abgeschlossen',
+  cancelled: 'Storniert',
+  refunded: 'Erstattet',
+  failed: 'Fehlgeschlagen',
+};

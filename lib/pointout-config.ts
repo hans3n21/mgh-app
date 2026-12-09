@@ -10,7 +10,8 @@ export function feedbackPageName(route: string | null | undefined): string {
   if (path.includes('/orders')) return 'Aufträge';
   if (path.includes('/customers')) return 'Kunden';
   if (path.includes('/prices')) return 'Preise';
-  if (path.includes('/procurement')) return 'Beschaffung';
+  if (path.includes('/procurement') || path.includes('/lager/einkauf')) return 'Beschaffung';
+  if (path.includes('/lager')) return 'Lager';
   if (path.includes('/settings')) return 'Einstellungen';
   return path.replace(/^\/(app\/)?/, '').replace(/-/g, ' ');
 }

@@ -7,12 +7,13 @@ const TABS = [
   { href: '/app/lager', label: 'Packen' },
   { href: '/app/lager/inventur', label: 'Inventur' },
   { href: '/app/lager/laufweg', label: 'Laufweg' },
+  { href: '/app/lager/einkauf', label: 'Einkauf' },
 ];
 
 export default function LagerTabs() {
   const pathname = usePathname();
   return (
-    <nav className="mb-3 grid grid-cols-3 gap-1 rounded-xl bg-slate-900 p-1" aria-label="Lager">
+    <nav className="mb-3 grid grid-cols-4 gap-1 rounded-xl bg-slate-900 p-1" aria-label="Lager">
       {TABS.map((t) => {
         const active = t.href === '/app/lager' ? pathname === t.href || !!pathname?.startsWith('/app/lager/packen') : pathname === t.href;
         return (

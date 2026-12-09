@@ -14,8 +14,8 @@ export function shopBaseUrl(): string {
   return env('WC_BASE_URL').replace(/\/$/, '');
 }
 
-function apiBase(): string {
-  return `${shopBaseUrl()}/wp-json/wc/v3`;
+function apiBase(namespace = 'wc/v3'): string {
+  return `${shopBaseUrl()}/wp-json/${namespace}`;
 }
 
 function credentials() {
@@ -23,16 +23,23 @@ function credentials() {
 }
 
 export class WooError extends Error {
-  constructor(message: string, public status: number) {
+  constructor(
+    message: string,
+    public status: number,
+    /** Fehlercode von WordPress, z. B. rest_no_route. */
+    public code = '',
+    /** Meldung des Shops ohne Methode und Pfad. */
+    public detail = '',
+  ) {
     super(message);
   }
 }
 
 type Query = Record<string, string | number | undefined>;
 
-async function request(method: string, path: string, query: Query = {}, body?: unknown) {
+async function request(method: string, path: string, query: Query = {}, body?: unknown, namespace?: string) {
   const { key, secret } = credentials();
-  const url = new URL(apiBase() + path);
+  const url = new URL(apiBase(namespace) + path);
   for (const [k, v] of Object.entries(query)) if (v !== undefined) url.searchParams.set(k, String(v));
   const init: RequestInit = {
     method,
@@ -58,7 +65,11 @@ async function request(method: string, path: string, query: Query = {}, body?: u
     try {
       msg = (JSON.parse(text) as { message?: string }).message || msg;
     } catch {}
-    throw new WooError(`Shop ${method} ${path}: ${res.status} ${msg}`, res.status);
+    let code = '';
+    try {
+      code = (JSON.parse(text) as { code?: string }).code || '';
+    } catch {}
+    throw new WooError(`Shop ${method} ${path}: ${res.status} ${msg}`, res.status, code, msg);
   }
   return res;
 }
@@ -73,6 +84,18 @@ export async function wooPost<T>(path: string, body: unknown): Promise<T> {
 
 export async function wooPut<T>(path: string, body: unknown): Promise<T> {
   return (await request('PUT', path, {}, body)).json() as Promise<T>;
+}
+
+/**
+ * Eigene Shop-Routen der MGH App (Code Snippet im Shop, Namespace wc-mgh/v1).
+ * Der Namespace beginnt mit "wc-", damit WooCommerce den API-Schluessel annimmt.
+ */
+export async function mghShopGet<T>(path: string): Promise<T> {
+  return (await request('GET', path, {}, undefined, 'wc-mgh/v1')).json() as Promise<T>;
+}
+
+export async function mghShopPost<T>(path: string, body: unknown): Promise<T> {
+  return (await request('POST', path, {}, body, 'wc-mgh/v1')).json() as Promise<T>;
 }
 
 /** Holt alle Seiten einer Listen-Route (per_page 100). */

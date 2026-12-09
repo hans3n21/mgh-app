@@ -233,13 +233,14 @@ export default function InventurClient() {
                 <div className="px-1 pb-1 pt-3 text-xs font-bold uppercase tracking-wide text-amber-300">{r.place.stationName}</div>
               )}
               <div className={`overflow-hidden rounded-xl border bg-slate-900 ${changedHere ? 'border-sky-700' : 'border-slate-800'}`}>
+                <div className="flex items-center gap-3 p-2.5">
+                <Thumb src={p.image} alt="" zoom={{ title: p.name, subtitle: p.sku || undefined }} />
                 <button
                   type="button"
                   onClick={() => setOpen((o) => ({ ...o, [p.id]: !isOpen }))}
                   aria-expanded={isOpen}
-                  className="flex w-full items-center gap-3 p-2.5 text-left"
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
                 >
-                  <Thumb src={p.image} alt="" />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-[15px] font-semibold text-slate-100">{p.name}</span>
                     <span className="truncate text-xs text-slate-400">
@@ -256,6 +257,7 @@ export default function InventurClient() {
                     <span className="text-[11px] text-slate-500">Stk.</span>
                   </span>
                 </button>
+                </div>
                 {isOpen && (
                   <ProductDetail
                     product={p}

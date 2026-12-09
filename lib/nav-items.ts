@@ -16,12 +16,12 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/app', label: 'Dashboard', icon: '🏠' },
   { href: '/app/posteingang', label: 'Posteingang', icon: '📬' },
   { href: '/app/orders', label: 'Aufträge', icon: '📋' },
+  // Lager enthaelt auch den Einkauf (Reiter Packen, Inventur, Laufweg, Einkauf)
   { href: '/app/lager', label: 'Lager', icon: '🗄️' },
   { href: '/app/customers', label: 'Kunden', icon: '👥' },
   { href: '/app/label-generator', label: 'Labelgenerator', shortLabel: 'Labels', icon: '🏷️' },
   { href: '/app/prices', label: 'Preise', icon: '💰' },
   { href: '/app/wissen', label: 'Wissen', icon: '📚' },
-  { href: '/app/procurement', label: 'Einkauf', icon: '📦' },
   { href: '/app/ki-training', label: 'KI-Training', icon: '🧪', adminOnly: true },
   { href: '/app/settings', label: 'Einstellungen', icon: '⚙️' },
 ];

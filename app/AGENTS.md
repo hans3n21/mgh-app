@@ -12,7 +12,7 @@
 | `/app/orders/[id]` | Auftragsdetail | ja |
 | `/app/customers` | Kundenverwaltung | ja |
 | `/app/prices` | Preise & Leistungen | ja |
-| `/app/procurement` | Beschaffung | ja |
+| `/app/lager/einkauf` | Einkauf (Beschaffung), Reiter im Lager; `/app/procurement` leitet dorthin um | ja |
 | `/app/settings` | Einstellungen | ja |
 | `/app/ki-training` | Lokales Sprachmodell für Auftragsvorschläge (Ollama-Einstellung), Links zu Trefferquote und Trainingsmodus | admin / admin_no_feedback |
 | `/app/posteingang` | E-Mail-Inbox | ja |
@@ -52,9 +52,10 @@ app/
     │   ├── PricesClient.tsx    # (Legacy)
     │   └── PricesClientNew.tsx # Preisliste mit Kategorien
     │
-    ├── procurement/
-    │   ├── page.tsx            # Beschaffung (Server)
+    ├── lager/einkauf/
+    │   ├── page.tsx            # Einkauf/Beschaffung (Server), Reiter im Lager
     │   └── ProcurementClient.tsx # Beschaffungsliste, Status-Tracking
+    ├── procurement/page.tsx    # Umleitung auf /app/lager/einkauf
     │
     ├── settings/
     │   └── page.tsx            # Einstellungen (User, Mail, Templates, Backup, Speech)

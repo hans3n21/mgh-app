@@ -9,7 +9,7 @@
 - **DB**: `import { prisma } from '@/lib/prisma'`
 - **Error-Format**: `{ error: string, details?: any }`
 
-## Alle Endpunkte (73 Routes)
+## Alle Endpunkte (77 Routes)
 
 ### Lokale Mail-Analyse (GLiNER-Dienst, services/mail-ai)
 | Route | Methods | Beschreibung |
@@ -39,8 +39,12 @@ Der frühere Laya-Pilot, die eingefrorenen Prüffälle mit Modellvergleich und d
 |---|---|---|
 | `/api/shop/catalog` | GET | Produkte, Varianten und Kategorien des WooCommerce-Shops aus dem Zwischenspeicher im Server (`lib/shop/catalog.ts`, Kopie in `%TEMP%/mgh-app-shop-catalog.json`). Älter als 15 Min → Auffrischen im Hintergrund; `?refresh=1` wartet auf einen frischen Abgleich (~2–3 Min). Keine Kundendaten. |
 | `/api/shop/stock` | POST | `{ updates: [{ id, parentId, stock }] }` (max. 100): schreibt Bestände per Batch in den Shop, schaltet dabei `manage_stock` ein; `parentId` = Hauptprodukt bei Varianten. |
-| `/api/shop/orders` | GET | Offene Shop-Bestellungen (Status `processing`, älteste zuerst) mit Ort, Stückzahl, Versandart und erster/letzter Laufweg-Station. Live aus dem Shop; nichts wird geloggt. |
-| `/api/shop/orders/[id]` | GET | Packliste einer Bestellung (`lib/shop/orders.ts`): Lieferadresse, Kundennotiz, Positionen nach Laufweg sortiert, Bestand live (`reduced` = Shop hat schon abgezogen), Link ins Shop-Backend. |
+| `/api/shop/orders` | GET | Offene Shop-Bestellungen (`processing`, `on-hold`, `pending`; nach Status, dann älteste zuerst) mit Status, Ort, Stückzahl, Versandart und erster/letzter Laufweg-Station. Live aus dem Shop, bereitet die Packlisten im Hintergrund vor; nichts wird geloggt. |
+| `/api/shop/orders/[id]` | GET | Packliste einer Bestellung (`lib/shop/orders.ts`): Status, Lieferadresse, Kundennotiz, Positionen nach Laufweg sortiert, Bestand aus dem Shop (`reduced` = Shop hat schon abgezogen), Link ins Shop-Backend. Bis 10 Min. aus dem Zwischenspeicher, solange die Bestellung im Shop unverändert ist; `?fresh=1` holt neu. |
+| `/api/shop/orders/[id]/address` | PUT | Lieferadresse der Shop-Bestellung korrigieren (Felder wie WooCommerce `shipping`), vermerkt es als interne Notiz; gibt die neue Packliste zurück. |
+| `/api/shop/orders/[id]/label` | GET, POST | DHL-Label über den Shop-Zusatz `scripts/shop/mgh-dhl-label.php` (`lib/shop/dhl.ts`). GET: Label-Stand, Paketarten, Vorgabe für Paketart und Gewicht, gefundener Label-Drucker; `available: false`, solange der Zusatz fehlt. POST `{product, weight, print}`: Label bei DHL erstellen (Plugin setzt die Bestellung auf „Abgeschlossen“, Versandmail) und auf dem Zebra drucken. |
+| `/api/shop/orders/[id]/label/print` | POST | Vorhandenes Label nochmal drucken (`lib/shop/print.ts`, `scripts/print-pdf.ps1`). |
+| `/api/shop/orders/[id]/label/pdf` | GET | Label als PDF. |
 | `/api/shop/laufweg` | GET, PUT, POST | Reihenfolge der Kategorien im Lager (Stationen, ausgelagerte Unterkategorien, „Liegt woanders“ je Produkt) in `SystemSetting` `shop:laufweg`. POST = PUT für `navigator.sendBeacon` beim Verlassen der Seite. |
 
 ### Auth
