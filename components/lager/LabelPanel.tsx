@@ -12,7 +12,7 @@ interface Props {
   onCreated?: () => void;
 }
 
-const PRESETS = [0.5, 2];
+const PRESETS = [0.5, 1, 2];
 
 const kg = (n: number) => `${n.toLocaleString('de-DE', { maximumFractionDigits: 2 })} kg`;
 

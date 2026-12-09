@@ -122,6 +122,8 @@ export interface PackOrder {
   customerNote: string;
   shippingMethod: string;
   items: PackItem[];
+  /** Bestellsumme laut Shop (inkl. Versand und MwSt.). paidAt null = noch nicht bezahlt. */
+  payment: { total: number; shipping: number; currency: string; method: string; paidAt: string | null };
   waiting: WaitingNote | null;
   adminUrl: string;
 }

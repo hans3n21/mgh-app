@@ -80,9 +80,11 @@ interface WooOrder {
   id: number; number: string; status: string; date_created: string; date_modified: string;
   billing: WooAddress; shipping: WooAddress; customer_note: string;
   shipping_lines: { method_title: string }[]; line_items: WooLineItem[];
+  total?: string; currency?: string; shipping_total?: string; payment_method?: string; payment_method_title?: string; date_paid?: string | null;
 }
 
-const ORDER_FIELDS = 'id,number,status,date_created,date_modified,billing,shipping,customer_note,shipping_lines,line_items';
+const ORDER_FIELDS =
+  'id,number,status,date_created,date_modified,billing,shipping,customer_note,shipping_lines,line_items,total,currency,shipping_total,payment_method,payment_method_title,date_paid';
 
 /** Meta-Wert als lesbarer Text (ohne HTML, Entities aufgeloest). */
 function plainText(v: unknown): string {
@@ -321,6 +323,13 @@ async function fetchPackOrder(id: number): Promise<{ data: PackOrder; modified: 
     customerNote: o.customer_note || '',
     shippingMethod: o.shipping_lines?.[0]?.method_title || '',
     items,
+    payment: {
+      total: Number(o.total) || 0,
+      shipping: Number(o.shipping_total) || 0,
+      currency: o.currency || 'EUR',
+      method: o.payment_method_title || o.payment_method || '',
+      paidAt: o.date_paid || null,
+    },
     adminUrl: `${shopBaseUrl()}/wp-admin/post.php?post=${o.id}&action=edit`,
     waiting: null, // kommt aus der App-Datenbank, siehe getPackOrder
   };

@@ -330,6 +330,8 @@ export default function PacklisteClient({ orderId, embedded = false, onChanged }
         })}
       </ul>
 
+      {order.payment && <PaymentSummary payment={order.payment} />}
+
       {done > 0 && (
         <button
           type="button"
@@ -357,6 +359,36 @@ export default function PacklisteClient({ orderId, embedded = false, onChanged }
             }}
           />
         </div>
+      </div>
+    </div>
+  );
+}
+
+function money(value: number, currency: string) {
+  return value.toLocaleString('de-DE', { style: 'currency', currency: currency || 'EUR' });
+}
+
+/** Bestellsumme unten in der Packliste: was der Kunde bezahlt hat (oder noch zahlen muss). */
+function PaymentSummary({ payment }: { payment: PackOrder['payment'] }) {
+  const paid = !!payment.paidAt;
+  return (
+    <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900 px-4 py-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-sm text-slate-400">{paid ? 'Bezahlt' : 'Bestellsumme'}</span>
+        <span className="text-2xl font-bold tabular-nums text-slate-50">{money(payment.total, payment.currency)}</span>
+      </div>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate-400">
+        <span>
+          {payment.shipping > 0 ? `inkl. ${money(payment.shipping, payment.currency)} Versand` : 'ohne Versandkosten'}
+          {payment.method && ` · ${payment.method}`}
+        </span>
+        {paid ? (
+          <span className="font-semibold text-emerald-300">
+            bezahlt am {new Date(payment.paidAt!).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+          </span>
+        ) : (
+          <span className="rounded-full bg-amber-300 px-2 py-0.5 font-semibold text-amber-950">noch nicht bezahlt</span>
+        )}
       </div>
     </div>
   );
