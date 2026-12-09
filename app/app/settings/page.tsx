@@ -9,6 +9,7 @@ import MailAiSettings from '@/components/MailAiSettings';
 import TelephonySettings from '@/components/TelephonySettings';
 import DhlSettings from '@/components/DhlSettings';
 import DatevSettings from '@/components/DatevSettings';
+import AppUpdateSettings from '@/components/AppUpdateSettings';
 import { PAGE_PANEL } from '@/lib/ui-classes';
 import Link from 'next/link';
 import { auth } from '@/lib/auth';
@@ -41,6 +42,8 @@ export default async function SettingsPage() {
       <DatevSettings />
 
       <BackupManagement />
+
+      <AppUpdateSettings />
     </section>
   );
 }

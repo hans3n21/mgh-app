@@ -70,6 +70,7 @@
 - WooCommerce-Integration
 - Feedback-System: PointOut-Widget (Screenshot, Markierungen, Sprache), Abarbeiten in Claude Code mit `/feedback` (`.claude/skills/feedback`, `npm run feedback`)
 - Backup/Restore (PostgreSQL JSON-Backup)
+- App-Update: `update.bat` (von Hand) und der Knopf unter Einstellungen → App-Update (nur Admins, nur auf dem Hauptrechner mit `APP_SELF_UPDATE=1` in der `.env`) nutzen dasselbe Skript `scripts/app-update.ps1`: erst bauen, dann migrieren, bei Fehlern zurück zum alten Stand; Status und Logs unter `.update/`
 - Benutzerverwaltung mit Rollen (admin, admin_no_feedback, staff)
 - PWA-fähig (Service Worker)
 - SSE / Realtime für Posteingang-Updates

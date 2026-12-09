@@ -110,3 +110,8 @@ test-bg.out
 
 # Audit-Artefakte (Screenshots, DOM-Dumps, Server-Logs einzelner Analyse-Laeufe)
 .codex-audit/
+
+# App-Update (scripts/app-update.ps1): Sperre, Status, Logs und der
+# gesicherte vorherige Build
+.update/
+.next-vorher/
